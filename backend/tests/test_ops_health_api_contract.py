@@ -69,7 +69,7 @@ def test_fire_runs_the_whole_chain_and_saves_a_run() -> None:
     assert [s["action"] for s in result["steps"]] == ["trigger", "rank", "match_pharmacy", "summarize", "notify"]
     assert [t["name"] for t in result["top"]] == ["Sample Health Center", "Dr. Sample Rivera"]
     assert result["pairs"][0]["pharmacy"] == "Sample Pharmacy C"
-    assert "shares Sample Plan C with Sample Pharmacy C" in result["summary"]
+    assert "Sample Pharmacy C shares Sample Plan C" in result["summary"]  # the stub writes three sentences
     assert any(run["id"] == result["run_id"] for run in client.get("/api/runs").json()["runs"])
 
 
