@@ -1,0 +1,20 @@
+[
+  {"name": "Sample Pharmacy A", "kind": "pharmacy", "address": "1 Example St", "lat": 40.7130, "lon": -74.0070, "item": "atorvastatin 20 mg", "price": 14.50, "accepts": ["Sample Plan A", "Sample Plan B"], "source": "sample", "as_of": "2026-12-01"},
+  {"name": "Sample Pharmacy B", "kind": "pharmacy", "address": "2 Example Ave", "lat": 40.7306, "lon": -73.9866, "item": "atorvastatin 20 mg", "price": 9.80, "accepts": ["Sample Plan A"], "source": "sample", "as_of": "2026-12-01"},
+  {"name": "Sample Pharmacy C", "kind": "pharmacy", "address": "3 Example Rd", "lat": 40.7580, "lon": -73.9855, "item": "atorvastatin 20 mg", "price": 6.25, "accepts": ["Sample Plan B", "Sample Plan C"], "source": "sample", "as_of": "2026-12-01"},
+  {"name": "Sample Pharmacy D", "kind": "pharmacy", "address": "4 Example Blvd", "lat": 40.6782, "lon": -73.9442, "item": "atorvastatin 20 mg", "price": 31.00, "accepts": ["Sample Plan A", "Sample Plan B", "Sample Plan C"], "source": "sample", "as_of": "2026-12-01"},
+  {"name": "Sample Pharmacy E", "kind": "pharmacy", "address": "5 Example Pl", "lat": 41.2000, "lon": -73.5000, "item": "atorvastatin 20 mg", "price": 4.00, "accepts": ["Sample Plan A"], "source": "sample", "as_of": "2026-12-01"},
+
+  {"name": "Sample Family Clinic", "kind": "doctor", "address": "10 Example St", "lat": 40.7200, "lon": -74.0000, "item": "primary care visit", "price": 95.00, "accepts": ["Sample Plan A", "Sample Plan B"], "source": "sample", "as_of": "2026-12-01"},
+  {"name": "Dr. Sample Rivera", "kind": "doctor", "address": "11 Example Ave", "lat": 40.7306, "lon": -73.9866, "item": "primary care visit", "price": 120.00, "accepts": ["Sample Plan B", "Sample Plan C"], "source": "sample", "as_of": "2026-12-01"},
+  {"name": "Sample Health Center", "kind": "doctor", "address": "12 Example Rd", "lat": 40.7580, "lon": -73.9855, "item": "primary care visit", "price": 60.00, "accepts": ["Sample Plan C"], "source": "sample", "as_of": "2026-12-01"},
+  {"name": "Sample Concierge MD", "kind": "doctor", "address": "13 Example Pl", "lat": 40.7150, "lon": -74.0100, "item": "primary care visit", "price": 250.00, "accepts": [], "source": "sample", "as_of": "2026-12-01"},
+  {"name": "Sample Rural Clinic", "kind": "doctor", "address": "14 Example Ln", "lat": 41.2000, "lon": -73.5000, "item": "primary care visit", "price": 50.00, "accepts": ["Sample Plan A", "Sample Plan B", "Sample Plan C"], "source": "sample", "as_of": "2026-12-01"},
+
+  {"name": "Sample Urgent Care North", "kind": "urgent_care", "address": "20 Example St", "lat": 40.7420, "lon": -73.9900, "item": "urgent care visit", "price": 150.00, "accepts": ["Sample Plan A", "Sample Plan B", "Sample Plan C"], "source": "sample", "as_of": "2026-12-01"},
+  {"name": "Sample Urgent Care South", "kind": "urgent_care", "address": "21 Example Ave", "lat": 40.6900, "lon": -74.0200, "item": "urgent care visit", "price": 125.00, "accepts": ["Sample Plan B"], "source": "sample", "as_of": "2026-12-01"},
+  {"name": "Sample Walk-in Express", "kind": "urgent_care", "address": "22 Example Rd", "lat": 40.7140, "lon": -74.0050, "item": "urgent care visit", "price": 190.00, "accepts": [], "source": "sample", "as_of": "2026-12-01"},
+
+  {"name": "Sample General Hospital", "kind": "hospital", "address": "30 Example Blvd", "lat": 40.7390, "lon": -73.9800, "item": "chest x-ray", "price": 210.00, "accepts": ["Sample Plan A", "Sample Plan B", "Sample Plan C"], "source": "sample", "as_of": "2026-12-01"},
+  {"name": "Sample Community Hospital", "kind": "hospital", "address": "31 Example Pl", "lat": 40.6700, "lon": -73.9500, "item": "chest x-ray", "price": 160.00, "accepts": ["Sample Plan C"], "source": "sample", "as_of": "2026-12-01"}
+]

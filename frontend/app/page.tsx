@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { demoApi } from "./demo";
 
+const DEMO = process.env.NEXT_PUBLIC_DEMO === "1"; // static Pages build: no backend, sample data in the browser
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE ?? "http://localhost:8104";
 // These match the sample rows in backend/app/data/places.json.
 const ITEMS = ["primary care visit", "urgent care visit", "chest x-ray", "atorvastatin 20 mg"];
@@ -15,6 +17,7 @@ type Run = { id: string; status: string; summary: string; created_at: string };
 
 // Every call times out, and a non-2xx reply surfaces the server's own reason.
 async function api<T>(path: string, init?: RequestInit): Promise<T> {
+  if (DEMO) return (await demoApi(path, init)) as T;
   const response = await fetch(`${API_BASE}${path}`, { ...init, signal: AbortSignal.timeout(30000) });
   const body = await response.json().catch(() => null);
   if (!response.ok) {
@@ -74,7 +77,7 @@ export default function Home() {
   return (
     <main className="min-h-screen px-6 py-10">
       <section className="mx-auto max-w-4xl">
-        <p className="text-xs font-semibold uppercase tracking-widest text-neon-blue">Sample data only</p>
+        <p className="text-xs font-semibold uppercase tracking-widest text-neon-blue">{DEMO ? "Static demo · runs in your browser · sample data only" : "Sample data only"}</p>
         <h1 className="mt-2 text-4xl font-black tracking-tight text-ink [text-shadow:var(--glow-blue)]">Care Price Index</h1>
         <p className="mt-2 text-dim">
           Find {item} at or under ${maxPrice} within {radius} miles{insurance ? `, taking ${insurance}` : ""}.
