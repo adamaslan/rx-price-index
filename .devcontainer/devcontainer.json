@@ -1,0 +1,12 @@
+{
+  "name": "rx-price-index",
+  "image": "mcr.microsoft.com/devcontainers/python:1-3.12-bookworm",
+  "features": { "ghcr.io/devcontainers/features/node:1": { "version": "22" } },
+  "postCreateCommand": "pip install -r backend/requirements.txt && cd frontend && npm install",
+  "postStartCommand": "bash scripts/codespace-start.sh",
+  "forwardPorts": [3104, 8104],
+  "portsAttributes": {
+    "3104": { "label": "frontend", "visibility": "private", "onAutoForward": "openBrowser" },
+    "8104": { "label": "backend", "visibility": "private" }
+  }
+}
