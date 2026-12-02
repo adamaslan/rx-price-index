@@ -37,6 +37,8 @@ export default function Home() {
   const [runs, setRuns] = useState<Run[]>([]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [text, setText] = useState("");
+  const [intakeNote, setIntakeNote] = useState("");
 
   async function loadRuns() {
     try {
@@ -47,6 +49,25 @@ export default function Home() {
   }
 
   useEffect(() => { loadRuns(); }, []);
+
+  async function fillFromText() {
+    if (!text.trim()) return setError("Describe what you need first.");
+    setError("");
+    try {
+      const out = await api<{ workflow: { item: string; kind: string; insurance: string; max_price: number; radius_miles: number }; source: string; note: string }>(
+        "/api/workflows/intake",
+        { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }) },
+      );
+      const w = out.workflow;
+      if (ITEMS.includes(w.item)) setItem(w.item);
+      if (w.insurance === "" || PLANS.includes(w.insurance)) setInsurance(w.insurance);
+      setMaxPrice(w.max_price);
+      setRadius(w.radius_miles);
+      setIntakeNote(`${out.source === "ai" ? "AI" : "Stub"}: ${out.note}`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not read that request.");
+    }
+  }
 
   async function createAndFire() {
     if (busy) return;
@@ -83,7 +104,25 @@ export default function Home() {
           Find {item} at or under ${maxPrice} within {radius} miles{insurance ? `, taking ${insurance}` : ""}.
         </p>
 
-        <div className={`mt-6 grid gap-3 md:grid-cols-5 ${card}`}>
+        <div className={`mt-6 grid gap-3 ${card}`}>
+          <label className="text-xs font-semibold uppercase tracking-widest text-dim" htmlFor="intake">Describe what you need</label>
+          <div className="flex flex-col gap-2 md:flex-row">
+            <input
+              id="intake"
+              className={`${field} flex-1`}
+              placeholder="e.g. urgent care visit under $100 within 5 miles, Sample Plan A"
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Enter") fillFromText(); }}
+            />
+            <button type="button" onClick={fillFromText} className="rounded-md border border-neon-yellow px-4 py-2 text-sm font-bold text-neon-yellow transition hover:bg-neon-yellow/10">
+              Fill the form
+            </button>
+          </div>
+          {intakeNote && <p className="text-xs text-dim">{intakeNote}</p>}
+        </div>
+
+        <div className={`mt-4 grid gap-3 md:grid-cols-5 ${card}`}>
           <select aria-label="What you need" className={field} value={item} onChange={(e) => setItem(e.target.value)}>
             {ITEMS.map((i) => <option key={i}>{i}</option>)}
           </select>

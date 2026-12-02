@@ -11,7 +11,10 @@ from fastapi.responses import JSONResponse
 
 from .ai_providers import generate_text, provider_status
 from .logging_config import configure_logging
+from pydantic import BaseModel, Field, ValidationError
+
 from .engine import PlacesUnavailable, load_places, run_workflow
+from .intake import parse_request
 from .models import RunResult, Workflow, clean
 from .runtime import APP_NAME, allowed_origins, debug_snapshot, finish_run, get_run, list_runs, now_iso, record_event, start_run, uptime_seconds
 
@@ -99,6 +102,25 @@ async def create_workflow(wf: Workflow) -> Workflow:
 @app.get("/api/workflows")
 async def workflows() -> dict:
     return {"workflows": list(WORKFLOWS.values())}
+
+
+class IntakeRequest(BaseModel):
+    text: str = Field(..., min_length=1, max_length=500)
+
+
+@app.post("/api/workflows/intake")
+async def intake_workflow(req: IntakeRequest) -> dict:
+    """Free text in, workflow fields out. Nothing is saved; the client posts the result to /api/workflows."""
+    try:
+        places = load_places()
+    except PlacesUnavailable as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    result = await parse_request(req.text, places)
+    try:
+        wf = Workflow(**result["fields"])
+    except ValidationError as exc:
+        raise HTTPException(status_code=422, detail=f"could not build a valid workflow: {exc.errors()[0]['msg']}") from exc
+    return {"workflow": wf.model_dump(exclude={"id"}), "source": result["source"], "note": result["note"]}
 
 
 @app.post("/api/workflows/{wf_id}/fire", response_model=RunResult)

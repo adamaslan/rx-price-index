@@ -6,9 +6,10 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
-from .ai_providers import generate_text, provider_status
+from .ai_providers import ai_configured, generate_text
 from .models import Pair, Place, RankedPlace, Workflow, clean
 from .runtime import record_event
+from .stub_model import summary_stub
 
 PLACES = Path(__file__).parent / "data" / "places.json"
 MILE_COST = 0.40  # dollars of effort per mile; arbitrary, tune it
@@ -108,8 +109,8 @@ def plain_summary(wf: Workflow, top: list[RankedPlace], pairs: list[Pair]) -> st
 
 async def ai_summary(wf: Workflow, top: list[RankedPlace], pairs: list[Pair]) -> tuple[str, str]:
     # Any AI failure (error, timeout, blank reply) falls back to the plain summary instead of failing the run.
-    if not any(v for k, v in provider_status().items() if k.endswith("_configured")):
-        return plain_summary(wf, top, pairs), "summary written without AI (no key set)"  # the stock demo text is about ops health
+    if not ai_configured():
+        return summary_stub(wf, top, pairs), "summary from stub model (no AI key set)"
     prompt = (
         f"Write 3 plain sentences for a shopper comparing {wf.item} options. "
         f"Nearby, best first: {[r.model_dump() for r in top]}. "

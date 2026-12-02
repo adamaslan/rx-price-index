@@ -24,7 +24,12 @@ def provider_status() -> dict[str, Any]:
     }
 
 
+def ai_configured() -> bool:
+    return bool(os.getenv("GEMINI_API_KEY") or os.getenv("MISTRAL_API_KEY"))
+
+
 async def generate_text(prompt: str, *, purpose: str) -> str:
+    # Callers check ai_configured() first and use the stub model otherwise.
     gemini_key = os.getenv("GEMINI_API_KEY")
     mistral_key = os.getenv("MISTRAL_API_KEY")
     if gemini_key:
@@ -36,8 +41,7 @@ async def generate_text(prompt: str, *, purpose: str) -> str:
                 raise
     if mistral_key:
         return await _with_retries(lambda: _mistral(prompt, mistral_key), "mistral")
-    record_event("ai_demo_mode_used", level="warning", purpose=purpose)
-    return f"Demo {purpose}: stale data and quota findings summarized with debugging next steps."
+    raise RuntimeError(f"no AI provider configured for {purpose}")
 
 
 async def _gemini(prompt: str, api_key: str) -> str:

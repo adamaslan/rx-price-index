@@ -30,11 +30,40 @@ function rank(list: P[], maxPrice: number, radius: number): Ranked[] {
     .sort((a, b) => a.score - b.score || a.name.localeCompare(b.name));
 }
 
+// Port of backend/app/stub_model.py intake_stub: keyword match on items, kinds, plans and numbers.
+function intakeStub(text: string): Record<string, string | number> {
+  const t = clean(text);
+  const f: Record<string, string | number> = {};
+  const items = [...new Set(PLACES.map((p) => clean(p.item)))].sort((a, b) => b.length - a.length);
+  const item = items.find((i) => i && t.includes(i));
+  if (item) f.item = item;
+  const kind = [["urgent care", "urgent_care"], ["hospital", "hospital"], ["pharmacy", "pharmacy"], ["doctor", "doctor"]].find(([w]) => t.includes(w));
+  if (kind) f.kind = kind[1];
+  const plans = [...new Set(PLACES.flatMap((p) => p.accepts))].sort((a, b) => b.length - a.length);
+  const plan = plans.find((a) => t.includes(clean(a)));
+  if (plan) f.insurance = plan;
+  const price = t.match(/(?:under|below|at most|up to|max(?:imum)?|less than)\s*\$?\s*(\d+(?:\.\d+)?)/);
+  if (price) f.max_price = Number(price[1]);
+  const radius = t.match(/(\d+(?:\.\d+)?)\s*(?:miles?|mi)\b/);
+  if (radius) f.radius_miles = Number(radius[1]);
+  return f;
+}
+
 const workflows = new Map<string, Wf>();
 const runs: { id: string; status: string; summary: string; created_at: string }[] = [];
 
 export async function demoApi(path: string, init?: RequestInit): Promise<unknown> {
   if (path === "/api/runs") return { runs: [...runs].reverse() };
+  if (path === "/api/workflows/intake" && init?.method === "POST") {
+    const { text } = JSON.parse(String(init.body)) as { text: string };
+    const f = intakeStub(text);
+    if (f.radius_miles !== undefined && !(Number(f.radius_miles) > 0)) throw new Error("radius_miles: must be more than 0");
+    return {
+      workflow: { item: "primary care visit", kind: "", insurance: "", max_price: 150, radius_miles: 10, ...f },
+      source: "stub",
+      note: "stub model used (demo, keyword match)",
+    };
+  }
   if (path === "/api/workflows" && init?.method === "POST") {
     const b = JSON.parse(String(init.body));
     const wf: Wf = { id: newId(), item: b.item, insurance: b.insurance ?? "", max_price: b.max_price, radius_miles: b.radius_miles };
