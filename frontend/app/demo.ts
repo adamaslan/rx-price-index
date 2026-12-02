@@ -5,7 +5,9 @@ import rows from "./places.json";
 
 type P = { name: string; kind: string; lat: number; lon: number; item: string; price: number; accepts: string[] };
 type Ranked = P & { miles: number; score: number };
-type Wf = { id: string; item: string; insurance: string; max_price: number; radius_miles: number };
+type AiMode = "ok" | "timeout" | "off";
+type Wf = { id: string; item: string; insurance: string; max_price: number; radius_miles: number; ai: AiMode };
+type Pair = { place: string; pharmacy: string; shared_plans: string[]; drug_price: number; miles: number };
 
 const PLACES = rows as P[];
 const MILE_COST = 0.4;
@@ -13,6 +15,45 @@ const HOME = { lat: 40.7128, lon: -74.006 };
 const DRUG = "atorvastatin 20 mg";
 const clean = (s: string) => s.split(/\s+/).filter(Boolean).join(" ").toLowerCase();
 const newId = () => Math.random().toString(16).slice(2, 10);
+
+const AI_CAP_MS = 3000; // the real backend caps at 20 s; shortened so the demo fallback is quick to see
+const wait = (ms: number, signal: AbortSignal) =>
+  new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(resolve, ms);
+    signal.addEventListener("abort", () => {
+      clearTimeout(timer);
+      reject(new Error("aborted"));
+    });
+  });
+
+// Fake provider call: same shape as backend generate_text(prompt) -> text, with latency and no network.
+// The "model" only restates numbers from the data it was given, like the real prompt asks it to.
+async function mockGenerateText(top: Ranked[], pairs: Pair[], item: string, mode: AiMode, signal: AbortSignal): Promise<string> {
+  await wait(mode === "timeout" ? 60_000 : 700 + Math.random() * 500, signal);
+  const [a, b] = top;
+  const s1 = `${a.name} is the lowest total for ${item} at $${a.price.toFixed(2)}, ${a.miles} miles away.`;
+  const s2 = b ? `${b.name} follows at $${b.price.toFixed(2)}, ${b.miles} miles away.` : "No other place within range lists it.";
+  const s3 = pairs[0]
+    ? `${pairs[0].pharmacy} shares ${pairs[0].shared_plans.join(", ")} and lists ${DRUG} at $${pairs[0].drug_price.toFixed(2)}.`
+    : "No pharmacy on a shared plan was found.";
+  return `${s1} ${s2} ${s3}`;
+}
+
+// Mirrors engine.ai_summary: any AI failure (error, timeout, blank reply) falls back to the plain summary.
+async function aiSummary(top: Ranked[], pairs: Pair[], item: string, mode: AiMode, plain: string): Promise<{ text: string; detail: string }> {
+  if (mode === "off") return { text: plain, detail: "summary written without AI (AI off)" };
+  const ctl = new AbortController();
+  const cap = setTimeout(() => ctl.abort(), AI_CAP_MS);
+  try {
+    const text = (await mockGenerateText(top, pairs, item, mode, ctl.signal)).trim();
+    if (!text) return { text: plain, detail: "summary written without AI (AI reply was empty)" };
+    return { text, detail: "summary written by AI (mock model, no network call)" };
+  } catch {
+    return { text: plain, detail: "summary written without AI (AI timed out)" };
+  } finally {
+    clearTimeout(cap);
+  }
+}
 
 function miles(a: { lat: number; lon: number }, b: { lat: number; lon: number }) {
   const r = (d: number) => (d * Math.PI) / 180;
@@ -37,7 +78,7 @@ export async function demoApi(path: string, init?: RequestInit): Promise<unknown
   if (path === "/api/runs") return { runs: [...runs].reverse() };
   if (path === "/api/workflows" && init?.method === "POST") {
     const b = JSON.parse(String(init.body));
-    const wf: Wf = { id: newId(), item: b.item, insurance: b.insurance ?? "", max_price: b.max_price, radius_miles: b.radius_miles };
+    const wf: Wf = { id: newId(), item: b.item, insurance: b.insurance ?? "", max_price: b.max_price, radius_miles: b.radius_miles, ai: b.ai ?? "ok" };
     workflows.set(wf.id, wf);
     return wf;
   }
@@ -68,10 +109,12 @@ export async function demoApi(path: string, init?: RequestInit): Promise<unknown
       const best = rank(pharmacies.filter((ph) => shared(ph).length > 0), Infinity, wf.radius_miles)[0];
       return best ? [{ place: t.name, pharmacy: best.name, shared_plans: shared(best), drug_price: best.price, miles: best.miles }] : [];
     });
-    let summary = `Best total for ${wf.item}: ${top[0].name} at $${top[0].price.toFixed(2)}, ${top[0].miles} mi away.`;
+    let plain = `Best total for ${wf.item}: ${top[0].name} at $${top[0].price.toFixed(2)}, ${top[0].miles} mi away.`;
     if (pairs.length) {
-      summary += ` It shares ${pairs[0].shared_plans.join(", ")} with ${pairs[0].pharmacy}, which lists ${DRUG} at $${pairs[0].drug_price.toFixed(2)}.`;
+      plain += ` It shares ${pairs[0].shared_plans.join(", ")} with ${pairs[0].pharmacy}, which lists ${DRUG} at $${pairs[0].drug_price.toFixed(2)}.`;
     }
+    const ai = await aiSummary(top, pairs, wf.item, wf.ai, plain);
+    const summary = ai.text;
     runs.push({ id, status: "completed", summary, created_at });
     return {
       run_id: id, fired: true, top, pairs, summary,
@@ -79,7 +122,7 @@ export async function demoApi(path: string, init?: RequestInit): Promise<unknown
         { action: "trigger", ok: true, detail: `a price is at or under $${wf.max_price.toFixed(2)}` },
         { action: "rank", ok: true, detail: `${top.length} within ${wf.radius_miles} mi` },
         { action: "match_pharmacy", ok: true, detail: `${pairs.length} paired with a pharmacy on a shared plan` },
-        { action: "summarize", ok: true, detail: "summary written without AI (demo)" },
+        { action: "summarize", ok: true, detail: ai.detail },
         { action: "notify", ok: true, detail: "alert logged (demo, nothing sent)" },
       ],
     };
