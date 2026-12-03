@@ -1,5 +1,4 @@
 import uuid
-from contextlib import asynccontextmanager
 import logging
 import os
 import time
@@ -10,7 +9,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from .ai_providers import close_client, generate_text, provider_status
+from .ai_providers import generate_text, provider_status
 from .logging_config import configure_logging
 from pydantic import BaseModel, Field, ValidationError
 
@@ -155,12 +154,3 @@ async def places(item: str = "", kind: str = "", insurance: str = "") -> dict:
         and (not insurance or clean(insurance) in (clean(a) for a in p.accepts))
     ]
     return {"places": sorted(found, key=lambda p: (p.kind, p.price, p.name))}
-
-
-@asynccontextmanager
-async def _lifespan(_app: FastAPI):
-    yield
-    await close_client()  # release pooled AI connections on shutdown
-
-
-app.router.lifespan_context = _lifespan
