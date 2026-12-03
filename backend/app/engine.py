@@ -1,4 +1,5 @@
 import asyncio
+import heapq
 import json
 import math
 import os
@@ -77,20 +78,38 @@ def in_scope(wf: Workflow, places: list[Place]) -> list[Place]:
     return found
 
 
-def rank(wf: Workflow, found: list[Place]) -> list[RankedPlace]:
-    ranked = []
+MILES_PER_DEGREE = 3958.8 * math.pi / 180
+
+
+def _box(lat: float, radius: float) -> tuple[float, float]:
+    # Degrees of latitude and longitude that can hold a point within radius. It is a cheap
+    # pre-check, so it errs wide: longitude uses the box edge nearest a pole, plus 1%.
+    dlat = radius / MILES_PER_DEGREE * 1.01
+    edge = math.cos(math.radians(min(90.0, abs(lat) + dlat)))
+    return dlat, (360.0 if edge < 1e-6 else dlat / edge)
+
+
+def rank(wf: Workflow, found: list[Place], limit: int | None = None) -> list[RankedPlace]:
+    dlat, dlon = _box(wf.lat, wf.radius_miles)
+    hits = []
     for p in found:
-        if p.price > wf.max_price:
+        if p.price > wf.max_price or abs(p.lat - wf.lat) > dlat:
+            continue
+        lon_gap = abs(p.lon - wf.lon)
+        if min(lon_gap, 360 - lon_gap) > dlon:
             continue
         d = miles_between(wf.lat, wf.lon, p.lat, p.lon)
         if d > wf.radius_miles:
             continue
-        ranked.append(RankedPlace(**p.model_dump(), miles=round(d, 1), score=round(p.price + MILE_COST * d, 2)))
-    return sorted(ranked, key=lambda r: (r.score, r.name))  # name breaks ties so runs repeat
+        hits.append((round(p.price + MILE_COST * d, 2), p.name, d, p))
+    key = lambda h: (h[0], h[1])  # name breaks ties so runs repeat
+    chosen = sorted(hits, key=key) if limit is None else heapq.nsmallest(limit, hits, key=key)
+    # Models are built only for the places that are returned.
+    return [RankedPlace(**p.model_dump(), miles=round(d, 1), score=score) for score, _, d, p in chosen]
 
 
 def trigger_met(wf: Workflow, found: list[Place]) -> bool:
-    return bool(rank(wf, found))
+    return bool(rank(wf, found, limit=1))
 
 
 def match_pharmacy(wf: Workflow, top: list[RankedPlace], places: list[Place]) -> list[Pair]:
@@ -149,7 +168,8 @@ async def run_workflow(wf: Workflow) -> tuple[bool, list[dict], list[RankedPlace
     except PlacesUnavailable as exc:
         return False, [{"action": "trigger", "ok": False, "detail": str(exc)}], [], [], ""
     found = in_scope(wf, places)
-    if not trigger_met(wf, found):
+    best = rank(wf, found, limit=3)  # one pass serves both the trigger and the rank step
+    if not best:
         return False, [{"action": "trigger", "ok": True, "detail": f"no price at or under ${wf.max_price:.2f}"}], [], [], ""
     steps: list[dict] = [{"action": "trigger", "ok": True, "detail": f"a price is at or under ${wf.max_price:.2f}"}]
     top: list[RankedPlace] = []
@@ -158,7 +178,7 @@ async def run_workflow(wf: Workflow) -> tuple[bool, list[dict], list[RankedPlace
     for name in wf.actions:
         try:
             if name == "rank":
-                top = rank(wf, found)[:3]
+                top = best
                 detail = f"{len(top)} within {wf.radius_miles:g} mi"
             elif name == "match_pharmacy":
                 if not top:
