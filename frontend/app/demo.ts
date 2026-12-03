@@ -6,7 +6,7 @@ import rows from "./places.json";
 type P = { name: string; kind: string; lat: number; lon: number; item: string; price: number; accepts: string[] };
 type Ranked = P & { miles: number; score: number };
 type AiMode = "ok" | "timeout" | "off";
-type Wf = { id: string; item: string; kind: string; insurance: string; max_price: number; radius_miles: number; ai: AiMode };
+type Wf = { id: string; item: string; insurance: string; max_price: number; radius_miles: number; ai: AiMode };
 type Pair = { place: string; pharmacy: string; shared_plans: string[]; drug_price: number; miles: number };
 
 const PLACES = rows as P[];
@@ -107,7 +107,7 @@ export async function demoApi(path: string, init?: RequestInit): Promise<unknown
   }
   if (path === "/api/workflows" && init?.method === "POST") {
     const b = JSON.parse(String(init.body));
-    const wf: Wf = { id: newId(), item: b.item, kind: b.kind ?? "", insurance: b.insurance ?? "", max_price: b.max_price, radius_miles: b.radius_miles, ai: b.ai ?? "ok" };
+    const wf: Wf = { id: newId(), item: b.item, insurance: b.insurance ?? "", max_price: b.max_price, radius_miles: b.radius_miles, ai: b.ai ?? "ok" };
     workflows.set(wf.id, wf);
     return wf;
   }
@@ -116,7 +116,7 @@ export async function demoApi(path: string, init?: RequestInit): Promise<unknown
     const wf = workflows.get(fire[1]);
     if (!wf) throw new Error("workflow not found");
     const found = PLACES.filter(
-      (p) => clean(p.item) === clean(wf.item) && (!wf.kind || p.kind === wf.kind) && (!wf.insurance || p.accepts.some((a) => clean(a) === clean(wf.insurance))),
+      (p) => clean(p.item) === clean(wf.item) && (!wf.insurance || p.accepts.some((a) => clean(a) === clean(wf.insurance))),
     );
     const all = rank(found, wf.max_price, wf.radius_miles);
     const id = newId();

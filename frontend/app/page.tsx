@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { demoApi } from "./demo";
 
 const DEMO = process.env.NEXT_PUBLIC_DEMO === "1"; // static Pages build: no backend, sample data in the browser
@@ -18,9 +18,7 @@ type Run = { id: string; status: string; summary: string; created_at: string };
 // Every call times out, and a non-2xx reply surfaces the server's own reason.
 async function api<T>(path: string, init?: RequestInit): Promise<T> {
   if (DEMO) return (await demoApi(path, init)) as T;
-  const timeout = AbortSignal.timeout(30000);
-  const signal = init?.signal ? AbortSignal.any([init.signal, timeout]) : timeout; // caller can cancel, timeout still applies
-  const response = await fetch(`${API_BASE}${path}`, { ...init, signal });
+  const response = await fetch(`${API_BASE}${path}`, { ...init, signal: AbortSignal.timeout(30000) });
   const body = await response.json().catch(() => null);
   if (!response.ok) {
     const detail = body?.detail;
@@ -41,9 +39,6 @@ export default function Home() {
   const [busy, setBusy] = useState(false);
   const [text, setText] = useState("");
   const [intakeNote, setIntakeNote] = useState("");
-  const [kind, setKind] = useState(""); // set by intake; sent with the workflow so "at a hospital" is honoured
-  const [reading, setReading] = useState(false);
-  const inflight = useRef<AbortController | null>(null);
   const [ai, setAi] = useState<"ok" | "timeout" | "off">("ok"); // demo only: how the mock AI call behaves
 
   async function loadRuns() {
@@ -54,21 +49,11 @@ export default function Home() {
     }
   }
 
-  useEffect(() => {
-    loadRuns();
-    return () => inflight.current?.abort(); // leaving the page cancels a run in flight
-  }, []);
-
-  function cancelRun() {
-    inflight.current?.abort();
-    setBusy(false);
-  }
+  useEffect(() => { loadRuns(); }, []);
 
   async function fillFromText() {
     if (!text.trim()) return setError("Describe what you need first.");
-    if (reading) return;
     setError("");
-    setReading(true);
     try {
       const out = await api<{ workflow: { item: string; kind: string; insurance: string; max_price: number; radius_miles: number }; source: string; note: string }>(
         "/api/workflows/intake",
@@ -79,19 +64,14 @@ export default function Home() {
       if (w.insurance === "" || PLANS.includes(w.insurance)) setInsurance(w.insurance);
       setMaxPrice(w.max_price);
       setRadius(w.radius_miles);
-      setKind(w.kind ?? "");
       setIntakeNote(`${out.source === "ai" ? "AI" : "Stub"}: ${out.note}`);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not read that request.");
-    } finally {
-      setReading(false);
     }
   }
 
   async function createAndFire() {
-    inflight.current?.abort(); // never two runs racing to set the result
-    const ctl = new AbortController();
-    inflight.current = ctl;
+    if (busy) return;
     if (!Number.isFinite(maxPrice) || maxPrice < 0) return setError("Max price must be zero or more.");
     if (!Number.isFinite(radius) || radius <= 0) return setError("Radius must be more than zero.");
     setError("");
@@ -100,20 +80,16 @@ export default function Home() {
       const wf = await api<{ id: string }>("/api/workflows", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ item, kind, insurance, max_price: maxPrice, radius_miles: radius, ...(DEMO ? { ai } : {}) }),
-        signal: ctl.signal,
+        body: JSON.stringify({ item, insurance, max_price: maxPrice, radius_miles: radius, ...(DEMO ? { ai } : {}) }),
       });
-      const out = await api<Result>(`/api/workflows/${wf.id}/fire`, { method: "POST", signal: ctl.signal });
-      if (ctl.signal.aborted) return;
-      setResult(out);
+      setResult(await api<Result>(`/api/workflows/${wf.id}/fire`, { method: "POST" }));
       loadRuns();
     } catch (e) {
-      if (ctl.signal.aborted) return; // cancelled or left the page: not an error
       setError(e instanceof TypeError || (e instanceof DOMException && e.name === "TimeoutError")
         ? "Backend unavailable. Start it on port 8104."
         : e instanceof Error ? e.message : "Something went wrong.");
     } finally {
-      if (inflight.current === ctl) setBusy(false);
+      setBusy(false);
     }
   }
 
@@ -140,15 +116,15 @@ export default function Home() {
               onChange={(e) => setText(e.target.value)}
               onKeyDown={(e) => { if (e.key === "Enter") fillFromText(); }}
             />
-            <button type="button" onClick={fillFromText} disabled={reading} className="rounded-md border border-neon-yellow px-4 py-2 text-sm font-bold text-neon-yellow transition hover:bg-neon-yellow/10">
-              {reading ? "Reading…" : "Fill the form"}
+            <button type="button" onClick={fillFromText} className="rounded-md border border-neon-yellow px-4 py-2 text-sm font-bold text-neon-yellow transition hover:bg-neon-yellow/10">
+              Fill the form
             </button>
           </div>
-          {intakeNote && <p className="text-xs text-dim">{intakeNote}{kind ? ` · only ${kind.replace("_", " ")}` : ""}</p>}
+          {intakeNote && <p className="text-xs text-dim">{intakeNote}</p>}
         </div>
 
         <div className={`mt-4 grid gap-3 md:grid-cols-5 ${card}`}>
-          <select aria-label="What you need" className={field} value={item} onChange={(e) => { setItem(e.target.value); setKind(""); }}>
+          <select aria-label="What you need" className={field} value={item} onChange={(e) => setItem(e.target.value)}>
             {ITEMS.map((i) => <option key={i}>{i}</option>)}
           </select>
           <select aria-label="Insurance plan" className={field} value={insurance} onChange={(e) => setInsurance(e.target.value)}>
@@ -158,10 +134,11 @@ export default function Home() {
           <input aria-label="Max price" type="number" min={0} className={field} value={maxPrice} onChange={(e) => setMaxPrice(Number(e.target.value))} />
           <input aria-label="Radius in miles" type="number" min={1} className={field} value={radius} onChange={(e) => setRadius(Number(e.target.value))} />
           <button
-            onClick={busy ? cancelRun : createAndFire}
+            onClick={createAndFire}
+            disabled={busy}
             className="rounded-md border border-neon-blue bg-neon-blue/10 px-5 py-2 text-sm font-bold text-neon-blue transition hover:bg-neon-blue/20 hover:shadow-glow-blue disabled:opacity-60 disabled:hover:shadow-none"
           >
-            {busy ? "Running… cancel" : "Save and run"}
+            {busy ? "Running…" : "Save and run"}
           </button>
         </div>
         {DEMO && (
@@ -177,7 +154,7 @@ export default function Home() {
         {error && <p role="alert" className="mt-3 text-sm font-semibold text-neon-red">{error}</p>}
 
         {result && (
-          <div className={`mt-6 ${card}`} aria-live="polite">
+          <div className={`mt-6 ${card}`}>
             <p className={`text-sm font-bold ${result.fired ? "text-neon-blue" : "text-neon-yellow"}`}>
               {result.fired ? "Trigger met" : "Trigger not met. No actions ran."}
             </p>
