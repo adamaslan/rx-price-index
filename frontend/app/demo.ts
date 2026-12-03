@@ -83,7 +83,7 @@ function intakeStub(text: string): Record<string, string | number> {
   const plans = [...new Set(PLACES.flatMap((p) => p.accepts))].sort((a, b) => b.length - a.length);
   const plan = plans.find((a) => t.includes(clean(a)));
   if (plan) f.insurance = plan;
-  const price = t.match(/(?:under|below|at most|up to|max(?:imum)?|less than)\s*\$?\s*(\d+(?:\.\d+)?)/);
+  const price = t.match(/(?:under|below|at most|up to|max(?:imum)?|less than)\s*\$?\s*(\d+(?:\.\d+)?)(?![\d.]|\s*(?:miles?|mi)\b)/);
   if (price) f.max_price = Number(price[1]);
   const radius = t.match(/(\d+(?:\.\d+)?)\s*(?:miles?|mi)\b/);
   if (radius) f.radius_miles = Number(radius[1]);

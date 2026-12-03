@@ -91,3 +91,10 @@ def test_summary_without_a_key_comes_from_the_stub(monkeypatch) -> None:
     assert result["steps"][3]["detail"] == "summary from stub model (no AI key set)"
     assert result["summary"].startswith("Sample Health Center is the lowest total")
     assert engine.ai_configured() is False
+
+
+def test_a_distance_is_never_read_as_a_price() -> None:
+    assert intake_stub("urgent care under 10 miles", PLACES) == {"kind": "urgent_care", "radius_miles": 10.0}
+    assert intake_stub("atorvastatin 20 mg up to 25 mi", PLACES)["radius_miles"] == 25.0
+    assert "max_price" not in intake_stub("atorvastatin 20 mg up to 25 mi", PLACES)
+    assert intake_stub("chest x-ray under $200 within 15 miles", PLACES)["max_price"] == 200.0

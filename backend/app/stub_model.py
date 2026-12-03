@@ -15,7 +15,8 @@ KIND_WORDS: tuple[tuple[str, Kind], ...] = (
     ("pharmacy", "pharmacy"),
     ("doctor", "doctor"),
 )
-PRICE_RE = re.compile(r"(?:under|below|at most|up to|max(?:imum)?|less than)\s*\$?\s*(\d+(?:\.\d+)?)")
+# A number followed by a distance unit is a radius, never a price: "under 10 miles" must not set max_price=10.
+PRICE_RE = re.compile(r"(?:under|below|at most|up to|max(?:imum)?|less than)\s*\$?\s*(\d+(?:\.\d+)?)(?![\d.]|\s*(?:miles?|mi)\b)")
 RADIUS_RE = re.compile(r"(\d+(?:\.\d+)?)\s*(?:miles?|mi)\b")
 
 
