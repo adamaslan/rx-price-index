@@ -39,6 +39,7 @@ export default function Home() {
   const [busy, setBusy] = useState(false);
   const [text, setText] = useState("");
   const [intakeNote, setIntakeNote] = useState("");
+  const [ai, setAi] = useState<"ok" | "timeout" | "off">("ok"); // demo only: how the mock AI call behaves
 
   async function loadRuns() {
     try {
@@ -79,7 +80,7 @@ export default function Home() {
       const wf = await api<{ id: string }>("/api/workflows", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ item, insurance, max_price: maxPrice, radius_miles: radius }),
+        body: JSON.stringify({ item, insurance, max_price: maxPrice, radius_miles: radius, ...(DEMO ? { ai } : {}) }),
       });
       setResult(await api<Result>(`/api/workflows/${wf.id}/fire`, { method: "POST" }));
       loadRuns();
@@ -140,6 +141,16 @@ export default function Home() {
             {busy ? "Running…" : "Save and run"}
           </button>
         </div>
+        {DEMO && (
+          <label className="mt-3 flex items-center gap-2 text-xs text-dim">
+            Mock AI summary
+            <select aria-label="Mock AI mode" className={field} value={ai} onChange={(e) => setAi(e.target.value as typeof ai)}>
+              <option value="ok">works (about 1 s)</option>
+              <option value="timeout">times out, falls back to plain text</option>
+              <option value="off">off</option>
+            </select>
+          </label>
+        )}
         {error && <p role="alert" className="mt-3 text-sm font-semibold text-neon-red">{error}</p>}
 
         {result && (
