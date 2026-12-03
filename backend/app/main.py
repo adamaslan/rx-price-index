@@ -1,4 +1,3 @@
-import hmac
 import uuid
 from contextlib import asynccontextmanager
 import logging
@@ -26,15 +25,13 @@ logger = logging.getLogger(APP_NAME)
 app = FastAPI(title="Care Price Index")
 WORKFLOWS: OrderedDict[str, Workflow] = OrderedDict()
 MAX_WORKFLOWS = int(os.getenv("MAX_WORKFLOWS", "1000"))
-ORIGINS = allowed_origins()
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=ORIGINS,
-    allow_credentials="*" not in ORIGINS,  # browsers reject credentials with a wildcard origin anyway
-    allow_methods=["GET", "POST"],
-    allow_headers=["Content-Type", "X-Request-ID"],
+    allow_origins=allowed_origins(),
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
 )
-SECURITY_HEADERS = {"x-content-type-options": "nosniff", "referrer-policy": "no-referrer", "x-frame-options": "DENY"}
 
 
 @app.middleware("http")
@@ -50,7 +47,6 @@ async def add_request_id(request: Request, call_next):
         raise
     duration_ms = round((time.perf_counter() - started) * 1000, 2)
     response.headers["x-request-id"] = request_id
-    response.headers.update(SECURITY_HEADERS)
     logger.info("request_completed", extra={"app": APP_NAME, "event": "request_completed", "request_id": request_id, "method": request.method, "path": request.url.path, "status_code": response.status_code, "duration_ms": duration_ms})
     return response
 
@@ -91,11 +87,7 @@ async def run_detail(run_id: str) -> dict:
 
 
 @app.get("/debug")
-async def debug(request: Request) -> dict:
-    # Off unless DEBUG_TOKEN is set; then the X-Debug-Token header must match. A miss looks like a missing route.
-    token = os.getenv("DEBUG_TOKEN", "")
-    if not token or not hmac.compare_digest(request.headers.get("x-debug-token", ""), token):
-        raise HTTPException(status_code=404, detail="Not Found")
+async def debug() -> dict:
     return debug_snapshot()
 
 

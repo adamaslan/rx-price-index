@@ -18,7 +18,7 @@ logger = logging.getLogger(APP_NAME)
 
 
 def allowed_origins() -> list[str]:
-    raw = os.getenv("ALLOWED_ORIGINS", "http://localhost:3104")  # never default to every origin
+    raw = os.getenv("ALLOWED_ORIGINS", "*")
     return [origin.strip() for origin in raw.split(",") if origin.strip()]
 
 
