@@ -11,10 +11,12 @@ from .ai_providers import ai_configured, generate_text
 from .models import Pair, Place, RankedPlace, Workflow, clean
 from .runtime import record_event
 from .stub_model import summary_stub
+from .summary_guard import SummaryCache, invented_numbers
 
 PLACES = Path(__file__).parent / "data" / "places.json"
 MILE_COST = 0.40  # dollars of effort per mile; arbitrary, tune it
 SUMMARY_MAX_CHARS = 1200
+_SUMMARY_CACHE = SummaryCache(max_items=256, ttl_seconds=600)
 _cache: dict[tuple, list[Place]] = {}
 _by_item: list = [None, {}]  # [the places list it was built from, places grouped by cleaned item]
 
@@ -146,12 +148,17 @@ async def ai_summary(wf: Workflow, top: list[RankedPlace], pairs: list[Pair]) ->
     # Any AI failure (error, timeout, blank reply) falls back to the plain summary instead of failing the run.
     if not ai_configured():
         return summary_stub(wf, top, pairs), "summary from stub model (no AI key set)"
+    # Only the fields the sentences need: no coordinates, addresses or provenance (fewer tokens, less to invent from).
+    facts = [{"name": r.name, "kind": r.kind, "price": r.price, "miles": r.miles, "plans": r.accepts} for r in top]
     prompt = (
         f"Write 3 plain sentences for a shopper comparing {wf.item} options. "
-        f"Nearby, best first: {[r.model_dump() for r in top]}. "
+        f"Nearby, best first: {facts}. "
         f"Pharmacy pairings on a shared insurance plan: {[p.model_dump() for p in pairs]}. "
-        "State prices, distances and plans only. Do not give medical advice."
+        "State prices, distances and plans only. Use no number that is not given here. Do not give medical advice."
     )
+    cache_key = f"{os.getenv('OPENROUTER_MODEL', '')}|{prompt}"
+    if (hit := _SUMMARY_CACHE.get(cache_key)) is not None:
+        return hit, "summary written by AI (cached)"
     timeout = float(os.getenv("AI_SUMMARY_TIMEOUT_SECONDS", "20"))
     try:
         text = (await asyncio.wait_for(generate_text(prompt, purpose="care price summary"), timeout)).strip()
@@ -162,8 +169,12 @@ async def ai_summary(wf: Workflow, top: list[RankedPlace], pairs: list[Pair]) ->
     if not text:
         record_event("ai_summary_fallback", level="warning", reason="empty reply")
         return plain_summary(wf, top, pairs), "summary written without AI (AI reply was empty)"
+    if bad := invented_numbers(text, prompt):
+        record_event("ai_summary_fallback", level="warning", reason="ungrounded number", numbers=bad[:5])
+        return plain_summary(wf, top, pairs), "summary written without AI (AI stated a number not in the data)"
     if len(text) > SUMMARY_MAX_CHARS:
         text = text[:SUMMARY_MAX_CHARS - 1].rsplit(" ", 1)[0] + "…"
+    _SUMMARY_CACHE.put(cache_key, text)  # only checked replies are cached
     return text, "summary written by AI"
 
 
