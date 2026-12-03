@@ -3,12 +3,15 @@ import time
 import uuid
 from datetime import datetime, timezone
 import logging
+from collections import OrderedDict
+from itertools import islice
 from typing import Any
 
 
 APP_NAME = "ops-health-autopilot"
 STARTED_AT = time.time()
-RUNS: dict[str, dict[str, Any]] = {}
+RUNS: OrderedDict[str, dict[str, Any]] = OrderedDict()  # insertion order is creation order
+MAX_RUNS = int(os.getenv("MAX_RUNS", "500"))
 EVENTS: list[dict[str, Any]] = []
 MAX_EVENTS = int(os.getenv("MAX_DEBUG_EVENTS", "200"))
 logger = logging.getLogger(APP_NAME)
@@ -37,12 +40,16 @@ def start_run(kind: str, payload: dict[str, Any]) -> dict[str, Any]:
         "error": "",
     }
     RUNS[run_id] = record
+    while len(RUNS) > MAX_RUNS:
+        RUNS.popitem(last=False)  # in-memory store, like WORKFLOWS: the oldest run goes first
     record_event("agent_run_started", run_id=run_id, kind=kind)
     return record
 
 
 def finish_run(run_id: str, status: str, summary: str, error: str = "") -> dict[str, Any]:
-    record = RUNS[run_id]
+    record = RUNS.get(run_id)
+    if record is None:  # evicted while it ran; nothing left to update
+        return {}
     record.update({
         "status": status,
         "summary": summary[:500],
@@ -54,7 +61,8 @@ def finish_run(run_id: str, status: str, summary: str, error: str = "") -> dict[
 
 
 def list_runs(limit: int = 25) -> list[dict[str, Any]]:
-    return sorted(RUNS.values(), key=lambda run: run["created_at"], reverse=True)[:limit]
+    # Newest first without sorting every run: walk the ordered store from the end.
+    return list(islice(reversed(RUNS.values()), limit))
 
 
 def get_run(run_id: str) -> dict[str, Any] | None:
