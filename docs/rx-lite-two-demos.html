@@ -1,0 +1,887 @@
+<!DOCTYPE html>
+<title>Rx Price Index Lite</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* Layout: one reading column (~760px) with wide bands for the demo, the flow diagram and the code. */
+:root {
+  --bg: #f3f5f7; --surface: #ffffff; --line: #d7dde4; --ink: #14212c; --dim: #5a6876;
+  --accent: #0a6a94;      /* pharmacy-label blue: links, the real demo */
+  --fake: #a86a12;        /* amber: anything simulated */
+  --good: #23784a; --bad: #b3261e; --idle: #93a0ad;
+  --code-bg: #0f1a24; --code-ink: #dbe6ef;
+  --font-display: "Bricolage Grotesque", "Helvetica Neue", Arial, sans-serif;
+  --font-body: "IBM Plex Sans", "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0e151c; --surface: #15202a; --line: #27343f; --ink: #e4ecf2; --dim: #93a3b1;
+    --accent: #4cb3e0; --fake: #e0a64a; --good: #5cc48a; --bad: #f2867f; --idle: #5d6c79;
+    --code-bg: #0a1117; --code-ink: #d5e2ec; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0e151c; --surface: #15202a; --line: #27343f; --ink: #e4ecf2; --dim: #93a3b1;
+  --accent: #4cb3e0; --fake: #e0a64a; --good: #5cc48a; --bad: #f2867f; --idle: #5d6c79;
+  --code-bg: #0a1117; --code-ink: #d5e2ec; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 var(--font-body); }
+main { max-width: 1040px; margin: 0 auto; padding: 40px 20px 80px; display: grid; gap: 56px; }
+.prose { max-width: 760px; }
+h1, h2, h3 { font-family: var(--font-display); text-wrap: balance; line-height: 1.15; margin: 0; }
+h1 { font-size: clamp(2rem, 5vw, 3.1rem); font-weight: 800; letter-spacing: -0.02em; }
+h2 { font-size: 1.7rem; font-weight: 800; margin-bottom: 10px; }
+h3 { font-size: 1.15rem; font-weight: 600; }
+p { margin: 0 0 12px; }
+a { color: var(--accent); }
+code, .mono { font-family: var(--font-mono); font-size: 0.88em; }
+.eyebrow { font: 500 0.8rem var(--font-mono); color: var(--dim); text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 12px; }
+.lede { font-size: 1.15rem; color: var(--dim); max-width: 680px; margin-top: 14px; }
+.tag { display: inline-block; font: 600 0.72rem var(--font-mono); text-transform: uppercase; letter-spacing: 0.06em; padding: 2px 8px; border-radius: 4px; border: 1.5px solid currentColor; }
+.tag.fake { color: var(--fake); border-style: dashed; }
+.tag.real { color: var(--good); }
+.tag.ex { color: var(--dim); }
+
+/* Fact tiles */
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin-top: 26px; }
+.fact { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+.fact b { display: block; font: 800 1.9rem var(--font-display); font-variant-numeric: tabular-nums; }
+.fact span { color: var(--dim); font-size: 0.9rem; }
+
+/* Two-demo comparison */
+.pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+.side { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; border-top: 4px solid var(--accent); }
+.side.fake { border-top: 4px dashed var(--fake); }
+.side.real { border-top-color: var(--good); }
+.side h3 { margin: 8px 0 10px; }
+.side dl { margin: 0; display: grid; grid-template-columns: 112px 1fr; gap: 6px 12px; font-size: 0.93rem; }
+.side dt { color: var(--dim); }
+.side dd { margin: 0; }
+
+/* Demo widget */
+.demo { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+.demo-bar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; padding: 14px 18px; border-bottom: 1px solid var(--line); }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.seg button { font: 500 0.9rem var(--font-body); background: transparent; color: var(--dim); border: 0; padding: 7px 14px; cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+.seg button:focus-visible, .btn:focus-visible, input:focus-visible, select:focus-visible, .node:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.demo-status { font: 0.85rem var(--font-mono); color: var(--dim); }
+.demo-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0; }
+.demo-in, .demo-out { padding: 18px; display: grid; gap: 12px; align-content: start; }
+.demo-out { border-left: 1px solid var(--line); background: color-mix(in srgb, var(--bg) 55%, var(--surface)); }
+.row { display: flex; gap: 8px; flex-wrap: wrap; }
+input[type="text"], select { font: inherit; padding: 9px 11px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); min-width: 0; }
+input[type="text"] { flex: 1 1 220px; }
+.btn { font: 600 0.95rem var(--font-body); padding: 9px 18px; border-radius: 8px; border: 0; background: var(--accent); color: #fff; cursor: pointer; }
+.btn.alt { background: transparent; color: var(--accent); border: 1.5px solid var(--accent); }
+.btn:disabled { opacity: 0.55; cursor: wait; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { font: 0.85rem var(--font-body); padding: 4px 10px; border: 1px solid var(--line); border-radius: 99px; background: transparent; color: var(--dim); cursor: pointer; }
+.plan { font: 0.72rem var(--font-mono); padding: 1px 7px; border: 1px solid var(--line); border-radius: 99px; color: var(--dim); white-space: nowrap; }
+.steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.steps li { display: grid; grid-template-columns: 22px 1fr; gap: 8px; font-size: 0.93rem; }
+.steps li::before { content: "✓"; color: var(--good); font-weight: 700; }
+.steps li.wait::before { content: "…"; color: var(--dim); }
+.steps li.fail::before { content: "✕"; color: var(--bad); }
+.by { font: 0.75rem var(--font-mono); color: var(--dim); }
+.summary { font-size: 1.02rem; border-left: 3px solid var(--accent); padding-left: 12px; min-height: 1.6em; }
+.summary.fake { border-left: 3px dashed var(--fake); }
+table { border-collapse: collapse; width: 100%; font-size: 0.92rem; }
+th { text-align: left; font: 500 0.75rem var(--font-mono); color: var(--dim); text-transform: uppercase; letter-spacing: 0.05em; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+td { padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+td.num { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+th.num { text-align: right; }
+.best td { font-weight: 600; }
+.hint { font-size: 0.86rem; color: var(--dim); }
+
+/* Flow diagram */
+.diagram-wrap { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 14px; }
+.diagram-scroll { overflow-x: auto; }
+.diagram-scroll svg { min-width: 820px; width: 100%; height: auto; display: block; }
+.node rect { fill: var(--bg); stroke: var(--line); stroke-width: 1.5; }
+.node { cursor: pointer; transition: opacity 0.15s; }
+.node text.t { font: 600 13px var(--font-body); fill: var(--ink); }
+.node text.s { font: 10.5px var(--font-mono); fill: var(--dim); }
+.node.sel rect { stroke: var(--accent); stroke-width: 2.5; }
+.node.ai rect { stroke: var(--good); }
+.node.off { opacity: 0.4; }
+.col-label { font: 500 11px var(--font-mono); fill: var(--dim); text-transform: uppercase; letter-spacing: 0.08em; }
+.edge { fill: none; stroke-width: 2; transition: opacity 0.15s; }
+.edge.run { stroke: var(--accent); }
+.edge.idle { stroke: var(--idle); stroke-dasharray: 2 5; }
+.edge.poll { stroke: var(--fake); stroke-dasharray: 7 5; animation: dash 1.2s linear infinite; }
+.edge-label { font: 10.5px var(--font-mono); fill: var(--dim); paint-order: stroke; stroke: var(--surface); stroke-width: 4px; }
+.dim-x { opacity: 0.15; }
+@keyframes dash { to { stroke-dashoffset: -24; } }
+.legend { display: flex; flex-wrap: wrap; gap: 16px; font-size: 0.85rem; color: var(--dim); margin-top: 8px; }
+.legend i { display: inline-block; width: 26px; height: 0; border-top: 2px solid; vertical-align: middle; margin-right: 6px; }
+.detail { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 14px; min-height: 92px; }
+.detail h3 { margin-bottom: 6px; }
+
+/* Build steps and code */
+.steps-build { display: grid; gap: 28px; counter-reset: s; }
+.bstep { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 14px; }
+.bstep::before { counter-increment: s; content: counter(s); font: 800 1.3rem var(--font-display); width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--ink); color: var(--bg); }
+.bstep > div { display: grid; gap: 8px; min-width: 0; }
+.code { position: relative; background: var(--code-bg); color: var(--code-ink); border-radius: 10px; overflow: hidden; }
+.code-head { display: flex; justify-content: space-between; align-items: center; padding: 7px 12px; font: 0.78rem var(--font-mono); color: #8fa3b3; border-bottom: 1px solid #22313d; }
+.code pre { margin: 0; padding: 14px; overflow-x: auto; font: 12.5px/1.55 var(--font-mono); tab-size: 4; }
+.code.tall pre { max-height: 460px; overflow-y: auto; }
+.copy { font: 0.75rem var(--font-mono); background: #22313d; color: #dbe6ef; border: 0; border-radius: 5px; padding: 3px 10px; cursor: pointer; }
+.expect { font-size: 0.9rem; color: var(--dim); }
+.expect b { color: var(--ink); }
+.tabs { display: flex; gap: 4px; flex-wrap: wrap; }
+.tabs button { font: 500 0.85rem var(--font-mono); padding: 6px 12px; border: 1px solid var(--line); border-bottom: 0; border-radius: 8px 8px 0 0; background: transparent; color: var(--dim); cursor: pointer; }
+.tabs button[aria-selected="true"] { background: var(--code-bg); color: var(--code-ink); border-color: var(--code-bg); }
+.read-order { display: grid; gap: 8px; margin: 0; padding-left: 20px; }
+.read-order li code { color: var(--accent); }
+
+/* Chart + table */
+.chart-box { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 16px; height: 240px; position: relative; }
+.left-out td:first-child { font-weight: 600; }
+footer { font-size: 0.88rem; color: var(--dim); border-top: 1px solid var(--line); padding-top: 18px; display: grid; gap: 8px; }
+
+@media (max-width: 720px) {
+  .demo-body { grid-template-columns: 1fr; }
+  .demo-out { border-left: 0; border-top: 1px solid var(--line); }
+  .bstep { grid-template-columns: 1fr; }
+  .side dl { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .edge.poll { animation: none; }
+  * { transition: none !important; }
+}
+</style>
+
+<main>
+<header>
+  <div class="eyebrow">Rx Price Index · build guide · written 2026-12-03</div>
+  <h1>Two demos of one price finder: a fake one you can click now and a real one you can build in an afternoon</h1>
+  <p class="lede">The current app works, but its code is spread across nine Python files and a Next.js frontend. This guide rebuilds it as <b>Rx Price Index Lite</b>: one Python file, one HTML file and one JavaScript file. Its Ask button starts a real background job that calls an AI model. Insurance appears only in the page, as a filter. The server never sees it.</p>
+  <div class="facts">
+    <div class="fact"><b>1,044 → 299</b><span>lines of code, current app vs Lite</span></div>
+    <div class="fact"><b>11 → 3</b><span>code files</span></div>
+    <div class="fact"><b>3 steps</b><span>in each job: understand, rank, summarize</span></div>
+    <div class="fact"><b>0 keys</b><span>needed to run it; add one to get AI</span></div>
+  </div>
+</header>
+
+<section>
+  <div class="prose">
+    <h2>Fake demo, real demo</h2>
+    <p>Both demos use the same 15 sample places and the same ranking rule, so they give the same answer. They differ in where the work happens.</p>
+  </div>
+  <div class="pair">
+    <div class="side fake">
+      <span class="tag fake">Fake demo</span>
+      <h3>Runs inside this page</h3>
+      <dl>
+        <dt>Server</dt><dd>None. The prices are built into the page.</dd>
+        <dt>AI</dt><dd>None. Keyword rules and a fill-in-the-blank sentence take its place.</dd>
+        <dt>Job steps</dt><dd>Timers in JavaScript that imitate the real job.</dd>
+        <dt>Good for</dt><dd>Sharing a link, GitHub Pages, a quick walkthrough.</dd>
+      </dl>
+    </div>
+    <div class="side real">
+      <span class="tag real">Real demo</span>
+      <h3>Runs on your machine at <span class="mono">localhost:8105</span></h3>
+      <dl>
+        <dt>Server</dt><dd>FastAPI, one file: <span class="mono">lite/app.py</span>.</dd>
+        <dt>AI</dt><dd>OpenRouter when <span class="mono">OPENROUTER_API_KEY</span> is set. Without it, the same rules as the fake demo.</dd>
+        <dt>Job steps</dt><dd>A real background task. The page checks on it every half second.</dd>
+        <dt>Good for</dt><dd>Learning how the backend works, then extending it.</dd>
+      </dl>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="prose">
+    <h2>Try it</h2>
+    <p>The fake demo works right away. To use the real demo, start it with the build steps below and switch to <b>Real</b>. The page can reach <span class="mono">localhost</span> only when you open the local copy of this file. The claude.ai viewer blocks those requests.</p>
+  </div>
+  <div class="demo" id="demo">
+    <div class="demo-bar">
+      <div class="seg" role="group" aria-label="Which demo">
+        <button type="button" id="mode-fake" aria-pressed="true">Fake (in this page)</button>
+        <button type="button" id="mode-real" aria-pressed="false">Real (localhost:8105)</button>
+      </div>
+      <span class="demo-status" id="demo-status">fake demo · no server · no AI</span>
+    </div>
+    <div class="demo-body">
+      <div class="demo-in">
+        <label for="q" class="hint">Ask in plain words</label>
+        <div class="row">
+          <input type="text" id="q" value="cheapest cholesterol pills under $20">
+          <button class="btn" type="button" id="ask">Ask</button>
+        </div>
+        <div class="chips" id="examples" aria-label="Example questions"></div>
+        <label for="plan" class="hint">Insurance (demo only: filters what you see; the server ignores it)</label>
+        <select id="plan"><option value="">Any plan</option></select>
+        <p class="hint">The real demo puts each step through <span class="mono">run_job()</span> in <span class="mono">app.py</span>. The fake demo walks the same steps with timers.</p>
+      </div>
+      <div class="demo-out" aria-live="polite">
+        <ol class="steps" id="steps"><li class="wait">Press Ask to start a job.</li></ol>
+        <p class="summary fake" id="summary"></p>
+        <table>
+          <thead><tr><th>Place</th><th class="num">Price</th><th class="num">Miles</th><th>Plans</th></tr></thead>
+          <tbody id="results"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="prose">
+    <h2>What happens when you press Ask</h2>
+    <p>The button does not wait for the answer. The server starts a job and replies at once with its id. The page then asks about that job every half second and redraws whatever steps are done. Click any box for the function that does that part. Toggle the key to see which steps go to the AI.</p>
+  </div>
+  <div class="diagram-wrap">
+    <div class="demo-bar" style="border:0;padding:0 0 10px">
+      <div class="seg" role="group" aria-label="AI key">
+        <button type="button" id="k-off" aria-pressed="true">No key</button>
+        <button type="button" id="k-on" aria-pressed="false">With OPENROUTER_API_KEY</button>
+      </div>
+      <span class="demo-status" id="k-note">both AI steps use the fallback rules</span>
+    </div>
+    <div class="diagram-scroll"><svg id="flow" viewBox="0 0 1000 400" role="img" aria-label="Flow of one Ask: browser to API to background job to data and AI"></svg></div>
+    <div class="legend">
+      <span><i style="border-color:var(--accent)"></i>called</span>
+      <span><i style="border-color:var(--fake);border-top-style:dashed"></i>repeats every 0.5 s</span>
+      <span><i style="border-color:var(--idle);border-top-style:dotted"></i>not called in this mode</span>
+    </div>
+    <div class="detail" id="detail"></div>
+  </div>
+</section>
+
+<section>
+  <div class="prose">
+    <h2>Build the real demo</h2>
+    <p>Each step is one paste. The code below is the exact code that was run and checked on 2026-12-03. It goes in a new <span class="mono">lite/</span> folder beside the current app and leaves the current app unchanged.</p>
+  </div>
+  <div class="steps-build">
+    <div class="bstep"><div>
+      <h3>Make the folder and copy the sample prices</h3>
+      <div class="code"><div class="code-head">terminal<button class="copy" type="button">Copy</button></div><pre>cd ~/code/rx-price-index
+mkdir -p lite/static
+cp backend/app/data/places.json lite/places.json
+python3 -c "import json;print(len(json.load(open('lite/places.json'))), 'places')"</pre></div>
+      <p class="expect">Expect <b>15 places</b>.</p>
+    </div></div>
+
+    <div class="bstep"><div>
+      <h3>Write the three files</h3>
+      <p>Pick a tab, copy it, and save it at the path shown. In <span class="mono">app.py</span>, read the functions in this order:</p>
+      <ol class="read-order">
+        <li><code>rank()</code>: price plus 40 cents a mile, cheapest first. This is the whole "index".</li>
+        <li><code>guess_item()</code> and <code>guess_max_price()</code>: the no-AI fallback. They look for words like "statin" or "x-ray" and for "under $20".</li>
+        <li><code>ask_ai()</code>: one HTTP call to OpenRouter. It returns <code>None</code> when there is no key or the call fails, so every caller has a fallback.</li>
+        <li><code>run_job()</code>: the three steps. Each step appends a line to <code>job["steps"]</code>, which the page shows.</li>
+        <li>The three routes: <code>/api/prices</code>, <code>/api/ask</code> (starts the job with <code>asyncio.create_task</code>) and <code>/api/jobs/{id}</code>.</li>
+      </ol>
+      <div class="tabs" role="tablist" aria-label="Lite files">
+        <button type="button" role="tab" aria-selected="true" data-tab="py">lite/app.py · 190 lines</button>
+        <button type="button" role="tab" aria-selected="false" data-tab="html">lite/static/index.html · 39 lines</button>
+        <button type="button" role="tab" aria-selected="false" data-tab="js">lite/static/app.js · 70 lines</button>
+      </div>
+      <div class="code tall" data-pane="py"><div class="code-head">lite/app.py<button class="copy" type="button">Copy</button></div><pre>"""Rx Price Index Lite: the whole backend in one file.
+
+Run it:   uvicorn app:app --reload --port 8105
+Open:     http://localhost:8105
+
+Pressing "Ask" in the page starts a job. The job runs three steps in the
+background (understand the question, rank prices, write a summary) and the
+page polls the job until it is done. With OPENROUTER_API_KEY set, steps 1 and 3
+ask an AI model. Without a key, simple keyword rules and a sentence template
+stand in, and the job says so.
+"""
+
+import asyncio
+import json
+import math
+import os
+import re
+import uuid
+from pathlib import Path
+
+import httpx
+from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
+
+HOME = (40.7128, -74.0060)  # where "you" are (sample location)
+MILE_COST = 0.40            # each mile of travel counts as 40 cents
+STEP_PAUSE = float(os.getenv("STEP_PAUSE", "0.6"))  # slows the demo so you can watch the steps
+AI_URL = "https://openrouter.ai/api/v1/chat/completions"
+AI_MODEL = os.getenv("OPENROUTER_MODEL", "google/gemini-2.0-flash-001")
+
+PLACES = json.loads(Path(__file__).with_name("places.json").read_text())
+ITEMS = sorted({place["item"] for place in PLACES})
+
+# Words a person might type, mapped to the item they mean.
+KEYWORDS = {
+    "atorvastatin": "atorvastatin 20 mg", "statin": "atorvastatin 20 mg",
+    "cholesterol": "atorvastatin 20 mg", "x-ray": "chest x-ray", "xray": "chest x-ray",
+    "urgent": "urgent care visit", "doctor": "primary care visit",
+    "checkup": "primary care visit", "physical": "primary care visit",
+}
+
+JOBS = {}  # job id -&gt; job details. Kept in memory, so a restart clears it.
+app = FastAPI(title="Rx Price Index Lite")
+# Lets the guide page (a different origin) check that this server is up.
+app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+
+
+# ---------- plain helper functions ----------
+
+def miles_from_home(place):
+    """Straight-line distance in miles (the haversine formula)."""
+    lat1, lon1 = map(math.radians, HOME)
+    lat2, lon2 = math.radians(place["lat"]), math.radians(place["lon"])
+    a = math.sin((lat2 - lat1) / 2) ** 2 + math.cos(lat1) * math.cos(lat2) * math.sin((lon2 - lon1) / 2) ** 2
+    return 2 * 3958.8 * math.asin(math.sqrt(a))
+
+
+def rank(item, max_price=None):
+    """Every place that lists the item, cheapest total first. Total = price + travel."""
+    rows = []
+    for place in PLACES:
+        if place["item"] != item:
+            continue
+        if max_price is not None and place["price"] &gt; max_price:
+            continue
+        miles = round(miles_from_home(place), 1)
+        total = round(place["price"] + MILE_COST * miles, 2)
+        rows.append({**place, "miles": miles, "total": total})
+    return sorted(rows, key=lambda row: row["total"])
+
+
+def guess_item(question):
+    """No-AI fallback: look for an item name or a known keyword in the question."""
+    text = question.lower()
+    for item in ITEMS:
+        if item in text:
+            return item
+    for word, item in KEYWORDS.items():
+        if word in text:
+            return item
+    return None
+
+
+def guess_max_price(question):
+    """Finds "under $100" style limits. Returns None when there is no limit."""
+    match = re.search(r"(?:under|below|less than|max)\s*\$?(\d+)", question.lower())
+    return float(match.group(1)) if match else None
+
+
+async def ask_ai(prompt):
+    """Ask the AI model. Returns None when there is no key or the call fails."""
+    key = os.getenv("OPENROUTER_API_KEY")
+    if not key:
+        return None
+    try:
+        async with httpx.AsyncClient(timeout=20) as client:
+            reply = await client.post(
+                AI_URL,
+                headers={"Authorization": f"Bearer {key}"},
+                json={"model": AI_MODEL, "messages": [{"role": "user", "content": prompt}]},
+            )
+            reply.raise_for_status()
+            return reply.json()["choices"][0]["message"]["content"].strip() or None
+    except Exception as error:
+        print("AI call failed, using the fallback instead:", error)
+        return None
+
+
+# ---------- the background job ----------
+
+def add_step(job, text):
+    job["steps"].append(text)
+    print(f"[job {job['id']}] {text}")
+
+
+async def run_job(job):
+    try:
+        # Step 1: understand the question.
+        prompt = f"Which one of these does the request ask about: {ITEMS}? Reply with the exact name only.\nRequest: {job['question']}"
+        answer = await ask_ai(prompt)
+        item = answer if answer in ITEMS else guess_item(job["question"])
+        used = "AI" if answer in ITEMS else "keyword rules"
+        if item is None:
+            raise ValueError(f"I couldn't tell what you're looking for. Try one of: {', '.join(ITEMS)}")
+        job["item"] = item
+        add_step(job, f"Understood: {item} (by {used})")
+        await asyncio.sleep(STEP_PAUSE)
+
+        # Step 2: rank the prices.
+        max_price = guess_max_price(job["question"])
+        job["results"] = rank(item, max_price)
+        count = len(job["results"])
+        limit = f" at or under ${max_price:g}" if max_price else ""
+        add_step(job, f"Ranked {count} {'place' if count == 1 else 'places'}{limit}")
+        await asyncio.sleep(STEP_PAUSE)
+
+        # Step 3: write a short summary.
+        top = job["results"][:3]
+        if not top:
+            job["summary"] = f"No place lists {item}{limit}."
+        else:
+            facts = [f"{r['name']}: ${r['price']:.2f}, {r['miles']} miles" for r in top]
+            ai_text = await ask_ai(f"In two plain sentences, tell a shopper which is the best deal for {item}. Facts: {facts}. No medical advice.")
+            best = top[0]
+            job["summary"] = ai_text or f"{best['name']} is the best deal: ${best['price']:.2f} and {best['miles']} miles away."
+            used = "AI" if ai_text else "a template"
+        add_step(job, f"Summary written (by {used if top else 'a template'})")
+        job["status"] = "done"
+    except Exception as error:
+        job["status"] = "failed"
+        job["error"] = str(error)
+        add_step(job, f"Stopped: {error}")
+
+
+# ---------- the API ----------
+
+class Question(BaseModel):
+    question: str
+
+
+@app.get("/api/prices")
+def all_prices():
+    """Every price, grouped by item, for the price board."""
+    return {item: rank(item) for item in ITEMS}
+
+
+@app.post("/api/ask")
+async def ask(body: Question):
+    question = body.question.strip()
+    if not question:
+        raise HTTPException(400, "Type a question first.")
+    job = {"id": uuid.uuid4().hex[:8], "question": question[:300], "status": "running",
+           "steps": [], "item": None, "results": [], "summary": "", "error": "",
+           "ai": bool(os.getenv("OPENROUTER_API_KEY"))}
+    JOBS[job["id"]] = job
+    asyncio.create_task(run_job(job))  # start the job, answer right away
+    return {"id": job["id"]}
+
+
+@app.get("/api/jobs/{job_id}")
+def job_status(job_id: str):
+    if job_id not in JOBS:
+        raise HTTPException(404, "No job with that id.")
+    return JOBS[job_id]
+
+
+# Serve index.html and app.js from the static folder. This line goes last.
+app.mount("/", StaticFiles(directory=Path(__file__).with_name("static"), html=True), name="static")</pre></div>
+      <div class="code tall" data-pane="html" hidden><div class="code-head">lite/static/index.html<button class="copy" type="button">Copy</button></div><pre>&lt;!doctype html&gt;
+&lt;html lang="en"&gt;
+&lt;head&gt;
+  &lt;meta charset="utf-8"&gt;
+  &lt;meta name="viewport" content="width=device-width, initial-scale=1"&gt;
+  &lt;title&gt;Rx Price Index Lite&lt;/title&gt;
+  &lt;style&gt;
+    body { font-family: system-ui, sans-serif; max-width: 720px; margin: 2rem auto; padding: 0 1rem; background: #0d1117; color: #e6edf3; }
+    input, select, button { font: inherit; padding: .5rem .7rem; border-radius: 6px; border: 1px solid #30363d; background: #161b22; color: inherit; }
+    button { background: #2ea043; border-color: #2ea043; cursor: pointer; }
+    button:disabled { opacity: .5; cursor: wait; }
+    .card { border: 1px solid #30363d; border-radius: 8px; padding: 1rem; margin: 1rem 0; }
+    .plan { display: inline-block; font-size: .75rem; padding: 0 .4rem; margin-right: .25rem; border: 1px solid #8b949e; border-radius: 99px; }
+    .muted { color: #8b949e; font-size: .9rem; }
+    td { padding: .25rem .6rem .25rem 0; }
+  &lt;/style&gt;
+&lt;/head&gt;
+&lt;body&gt;
+  &lt;h1&gt;Rx Price Index Lite&lt;/h1&gt;
+  &lt;p class="muted"&gt;Sample data only. Not real places or prices.&lt;/p&gt;
+
+  &lt;div class="card"&gt;
+    &lt;input id="question" size="40" value="cheapest cholesterol pills under $20"&gt;
+    &lt;button id="ask"&gt;Ask&lt;/button&gt;
+    &lt;p class="muted"&gt;
+      Demo only, insurance:
+      &lt;select id="plan"&gt;&lt;option value=""&gt;any plan&lt;/option&gt;&lt;/select&gt;
+    &lt;/p&gt;
+    &lt;ol id="steps"&gt;&lt;/ol&gt;
+    &lt;p id="summary"&gt;&lt;/p&gt;
+    &lt;table id="results"&gt;&lt;/table&gt;
+  &lt;/div&gt;
+
+  &lt;h2&gt;All prices&lt;/h2&gt;
+  &lt;div id="board"&gt;&lt;/div&gt;
+
+  &lt;script src="app.js"&gt;&lt;/script&gt;
+&lt;/body&gt;
+&lt;/html&gt;</pre></div>
+      <div class="code tall" data-pane="js" hidden><div class="code-head">lite/static/app.js<button class="copy" type="button">Copy</button></div><pre>// Rx Price Index Lite: the whole frontend. No build step, no framework.
+
+const $ = (id) =&gt; document.getElementById(id);
+let lastJob = null; // kept so the insurance filter can re-draw without asking again
+
+// Insurance lives only in the page: the server never looks at it.
+function planChips(place) {
+  return place.accepts.map((plan) =&gt; `&lt;span class="plan"&gt;${plan}&lt;/span&gt;`).join("") || '&lt;span class="muted"&gt;no plans&lt;/span&gt;';
+}
+
+function takesPlan(place) {
+  const plan = $("plan").value;
+  return plan === "" || place.accepts.includes(plan);
+}
+
+function priceRow(place) {
+  return `&lt;tr&gt;&lt;td&gt;${place.name}&lt;/td&gt;&lt;td&gt;$${place.price.toFixed(2)}&lt;/td&gt;&lt;td&gt;${place.miles} mi&lt;/td&gt;&lt;td&gt;${planChips(place)}&lt;/td&gt;&lt;/tr&gt;`;
+}
+
+// 1. On load: fill the price board and the plan list.
+async function loadBoard() {
+  const prices = await (await fetch("/api/prices")).json();
+  const plans = new Set();
+  let html = "";
+  for (const [item, places] of Object.entries(prices)) {
+    places.forEach((p) =&gt; p.accepts.forEach((plan) =&gt; plans.add(plan)));
+    html += `&lt;div class="card"&gt;&lt;b&gt;${item}&lt;/b&gt;&lt;table&gt;${places.map(priceRow).join("")}&lt;/table&gt;&lt;/div&gt;`;
+  }
+  $("board").innerHTML = html;
+  [...plans].sort().forEach((plan) =&gt; $("plan").add(new Option(plan, plan)));
+}
+
+// 2. Show a job: its steps, its summary and its top three places.
+function showJob(job) {
+  $("steps").innerHTML = job.steps.map((s) =&gt; `&lt;li&gt;${s}&lt;/li&gt;`).join("");
+  if (job.status === "running") $("steps").innerHTML += "&lt;li class='muted'&gt;working…&lt;/li&gt;";
+  $("summary").textContent = job.error || job.summary;
+  const shown = job.results.filter(takesPlan).slice(0, 3);
+  $("results").innerHTML = shown.map(priceRow).join("");
+}
+
+// 3. Ask: start a job on the server, then check on it every half second.
+async function ask() {
+  $("ask").disabled = true;
+  $("steps").innerHTML = "&lt;li class='muted'&gt;starting…&lt;/li&gt;";
+  $("summary").textContent = "";
+  $("results").innerHTML = "";
+  try {
+    const reply = await fetch("/api/ask", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ question: $("question").value }),
+    });
+    if (!reply.ok) throw new Error((await reply.json()).detail);
+    const { id } = await reply.json();
+    while (true) {
+      lastJob = await (await fetch(`/api/jobs/${id}`)).json();
+      showJob(lastJob);
+      if (lastJob.status !== "running") break;
+      await new Promise((wait) =&gt; setTimeout(wait, 500));
+    }
+  } catch (error) {
+    $("summary").textContent = `Something went wrong: ${error.message}`;
+  }
+  $("ask").disabled = false;
+}
+
+$("ask").addEventListener("click", ask);
+$("plan").addEventListener("change", () =&gt; lastJob &amp;&amp; showJob(lastJob));
+loadBoard();</pre></div>
+    </div></div>
+
+    <div class="bstep"><div>
+      <h3>Run it with no key</h3>
+      <p>The <span class="mono">auto1</span> mamba env already has FastAPI, uvicorn and httpx.</p>
+      <div class="code"><div class="code-head">terminal<button class="copy" type="button">Copy</button></div><pre>cd ~/code/rx-price-index/lite
+env -u OPENROUTER_API_KEY mamba run -n auto1 uvicorn app:app --reload --port 8105</pre></div>
+      <p class="expect">Expect <b>Uvicorn running on http://127.0.0.1:8105</b>. Open <a href="http://localhost:8105">http://localhost:8105</a> and you get the page with the price board.</p>
+    </div></div>
+
+    <div class="bstep"><div>
+      <h3>Check it from a second terminal</h3>
+      <div class="code"><div class="code-head">terminal<button class="copy" type="button">Copy</button></div><pre>JOB=$(curl -s -X POST localhost:8105/api/ask -H 'content-type: application/json' \
+  -d '{"question":"I need a chest x-ray"}' | python3 -c "import json,sys;print(json.load(sys.stdin)['id'])")
+sleep 3; curl -s localhost:8105/api/jobs/$JOB | python3 -m json.tool | head -20</pre></div>
+      <p class="expect">Expect <b>"status": "done"</b> and three steps, the first ending in <b>(by keyword rules)</b>.</p>
+    </div></div>
+
+    <div class="bstep"><div>
+      <h3>Turn the AI on</h3>
+      <p>This loads the key the current app already uses from <span class="mono">backend/.env</span>, without printing it. Stop the server from step 3 first (Ctrl+C).</p>
+      <div class="code"><div class="code-head">terminal<button class="copy" type="button">Copy</button></div><pre>cd ~/code/rx-price-index/lite
+grep -c '^OPENROUTER_API_KEY=.' ../backend/.env
+set -a; source ../backend/.env; set +a
+mamba run -n auto1 uvicorn app:app --reload --port 8105</pre></div>
+      <p class="expect">Expect <b>1</b> from the <span class="mono">grep</span>. If it prints 0, add the key to <span class="mono">backend/.env</span> first. Ask again: the steps now end in <b>(by AI)</b>. If the AI call fails, the terminal prints <span class="mono">AI call failed, using the fallback instead</span> and the job still finishes.</p>
+    </div></div>
+  </div>
+</section>
+
+<section>
+  <div class="prose">
+    <h2>How much smaller it is</h2>
+    <p>Line counts from <span class="mono">wc -l</span>. The current frontend count is <span class="mono">page.tsx</span> plus <span class="mono">demo.ts</span> only; its CSS and config files are left out.</p>
+  </div>
+  <div class="chart-box"><canvas id="size" aria-label="Lines of code, current app vs Lite"></canvas><p id="size-fallback" class="hint" hidden>Current: 735 Python + 309 TypeScript. Lite: 190 Python + 109 HTML/JS.</p></div>
+</section>
+
+<section>
+  <div class="prose">
+    <h2>What Lite leaves out, and when to add it back</h2>
+    <p>Everything here exists in the current app for a reason. Lite drops it to keep the code easy to read. Add a piece back when you hit the problem in the last column.</p>
+  </div>
+  <div class="diagram-scroll">
+  <table class="left-out" style="min-width:680px">
+    <thead><tr><th>Piece</th><th>Current app</th><th>Lite</th><th>Add it back when</th></tr></thead>
+    <tbody>
+      <tr><td>Insurance matching</td><td><span class="mono">match_pharmacy()</span> pairs each doctor with a pharmacy on a shared plan</td><td>A filter in the page only</td><td>You have real plan data and want the server to answer plan questions</td></tr>
+      <tr><td>Saved workflows</td><td><span class="mono">POST /api/workflows</span>, then <span class="mono">/fire</span></td><td>One question starts one job</td><td>People want to save a search and rerun it</td></tr>
+      <tr><td>Typed request model</td><td><span class="mono">Workflow</span> with 10 fields and validators</td><td>One <span class="mono">Question</span> with one field</td><td>The API takes price, radius and location from the user</td></tr>
+      <tr><td>AI retries and timeouts</td><td>2 tries with backoff and a 20 s limit per step</td><td>One try with a 20 s limit, then the fallback</td><td>The AI fails often enough to matter</td></tr>
+      <tr><td>Run log and health routes</td><td><span class="mono">/health</span>, <span class="mono">/ready</span>, <span class="mono">/debug</span>, request ids, JSON logs</td><td><span class="mono">print()</span></td><td>Before you deploy it anywhere</td></tr>
+      <tr><td>Data file reload</td><td>Re-reads <span class="mono">places.json</span> when it changes and skips bad rows</td><td>Reads it once at start</td><td>The data changes while the server runs</td></tr>
+      <tr><td>Framework frontend</td><td>Next.js and Tailwind</td><td>Plain HTML and <span class="mono">fetch</span></td><td>The page grows past one screen</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<footer>
+  <div><b>Checked on 2026-12-03</b>, locally, with the code shown above: the price board, four questions with no key (three ranked, one failed with a clear message), the empty-question error, the unknown-job 404, and a job with a fake key, which fell back to the rules and still finished.</div>
+  <div><b>Not checked:</b> a real AI reply, because no key was used in this session. The AI prompts and the OpenRouter call match the current app's <span class="mono">ai_providers.py</span>.</div>
+  <div>All places, prices and plans are invented sample data from <span class="mono">backend/app/data/places.json</span>. Sources: <span class="mono">backend/app/engine.py</span>, <span class="mono">intake.py</span>, <span class="mono">stub_model.py</span>, <span class="mono">models.py</span>, <span class="mono">main.py</span>.</div>
+</footer>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script>
+// ---------- shared data and rules (same as lite/app.py) ----------
+const PLACES = [{"name": "Sample Pharmacy A", "kind": "pharmacy", "address": "1 Example St", "lat": 40.713, "lon": -74.007, "item": "atorvastatin 20 mg", "price": 14.5, "accepts": ["Sample Plan A", "Sample Plan B"], "source": "sample", "as_of": "2026-12-01"}, {"name": "Sample Pharmacy B", "kind": "pharmacy", "address": "2 Example Ave", "lat": 40.7306, "lon": -73.9866, "item": "atorvastatin 20 mg", "price": 9.8, "accepts": ["Sample Plan A"], "source": "sample", "as_of": "2026-12-01"}, {"name": "Sample Pharmacy C", "kind": "pharmacy", "address": "3 Example Rd", "lat": 40.758, "lon": -73.9855, "item": "atorvastatin 20 mg", "price": 6.25, "accepts": ["Sample Plan B", "Sample Plan C"], "source": "sample", "as_of": "2026-12-01"}, {"name": "Sample Pharmacy D", "kind": "pharmacy", "address": "4 Example Blvd", "lat": 40.6782, "lon": -73.9442, "item": "atorvastatin 20 mg", "price": 31.0, "accepts": ["Sample Plan A", "Sample Plan B", "Sample Plan C"], "source": "sample", "as_of": "2026-12-01"}, {"name": "Sample Pharmacy E", "kind": "pharmacy", "address": "5 Example Pl", "lat": 41.2, "lon": -73.5, "item": "atorvastatin 20 mg", "price": 4.0, "accepts": ["Sample Plan A"], "source": "sample", "as_of": "2026-12-01"}, {"name": "Sample Family Clinic", "kind": "doctor", "address": "10 Example St", "lat": 40.72, "lon": -74.0, "item": "primary care visit", "price": 95.0, "accepts": ["Sample Plan A", "Sample Plan B"], "source": "sample", "as_of": "2026-12-01"}, {"name": "Dr. Sample Rivera", "kind": "doctor", "address": "11 Example Ave", "lat": 40.7306, "lon": -73.9866, "item": "primary care visit", "price": 120.0, "accepts": ["Sample Plan B", "Sample Plan C"], "source": "sample", "as_of": "2026-12-01"}, {"name": "Sample Health Center", "kind": "doctor", "address": "12 Example Rd", "lat": 40.758, "lon": -73.9855, "item": "primary care visit", "price": 60.0, "accepts": ["Sample Plan C"], "source": "sample", "as_of": "2026-12-01"}, {"name": "Sample Concierge MD", "kind": "doctor", "address": "13 Example Pl", "lat": 40.715, "lon": -74.01, "item": "primary care visit", "price": 250.0, "accepts": [], "source": "sample", "as_of": "2026-12-01"}, {"name": "Sample Rural Clinic", "kind": "doctor", "address": "14 Example Ln", "lat": 41.2, "lon": -73.5, "item": "primary care visit", "price": 50.0, "accepts": ["Sample Plan A", "Sample Plan B", "Sample Plan C"], "source": "sample", "as_of": "2026-12-01"}, {"name": "Sample Urgent Care North", "kind": "urgent_care", "address": "20 Example St", "lat": 40.742, "lon": -73.99, "item": "urgent care visit", "price": 150.0, "accepts": ["Sample Plan A", "Sample Plan B", "Sample Plan C"], "source": "sample", "as_of": "2026-12-01"}, {"name": "Sample Urgent Care South", "kind": "urgent_care", "address": "21 Example Ave", "lat": 40.69, "lon": -74.02, "item": "urgent care visit", "price": 125.0, "accepts": ["Sample Plan B"], "source": "sample", "as_of": "2026-12-01"}, {"name": "Sample Walk-in Express", "kind": "urgent_care", "address": "22 Example Rd", "lat": 40.714, "lon": -74.005, "item": "urgent care visit", "price": 190.0, "accepts": [], "source": "sample", "as_of": "2026-12-01"}, {"name": "Sample General Hospital", "kind": "hospital", "address": "30 Example Blvd", "lat": 40.739, "lon": -73.98, "item": "chest x-ray", "price": 210.0, "accepts": ["Sample Plan A", "Sample Plan B", "Sample Plan C"], "source": "sample", "as_of": "2026-12-01"}, {"name": "Sample Community Hospital", "kind": "hospital", "address": "31 Example Pl", "lat": 40.67, "lon": -73.95, "item": "chest x-ray", "price": 160.0, "accepts": ["Sample Plan C"], "source": "sample", "as_of": "2026-12-01"}];
+const HOME = [40.7128, -74.0060], MILE_COST = 0.40;
+const ITEMS = [...new Set(PLACES.map(p => p.item))].sort();
+const KEYWORDS = { atorvastatin: "atorvastatin 20 mg", statin: "atorvastatin 20 mg", cholesterol: "atorvastatin 20 mg",
+  "x-ray": "chest x-ray", xray: "chest x-ray", urgent: "urgent care visit", doctor: "primary care visit",
+  checkup: "primary care visit", physical: "primary care visit" };
+const REAL = "http://localhost:8105";
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+function miles(p) {
+  const r = Math.PI / 180, [la1, lo1] = HOME.map(x => x * r), la2 = p.lat * r, lo2 = p.lon * r;
+  const a = Math.sin((la2 - la1) / 2) ** 2 + Math.cos(la1) * Math.cos(la2) * Math.sin((lo2 - lo1) / 2) ** 2;
+  return 2 * 3958.8 * Math.asin(Math.sqrt(a));
+}
+function rank(item, max) {
+  return PLACES.filter(p => p.item === item && (max == null || p.price <= max))
+    .map(p => { const m = Math.round(miles(p) * 10) / 10; return { ...p, miles: m, total: Math.round((p.price + MILE_COST * m) * 100) / 100 }; })
+    .sort((a, b) => a.total - b.total);
+}
+function guessItem(q) {
+  const t = q.toLowerCase();
+  return ITEMS.find(i => t.includes(i)) || Object.entries(KEYWORDS).find(([w]) => t.includes(w))?.[1] || null;
+}
+function guessMax(q) { const m = q.toLowerCase().match(/(?:under|below|less than|max)\s*\$?(\d+)/); return m ? Number(m[1]) : null; }
+const pause = ms => new Promise(r => setTimeout(r, matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : ms));
+
+// ---------- the fake job: the same steps as run_job(), driven by timers ----------
+async function fakeJob(question, update) {
+  const job = { status: "running", steps: [], results: [], summary: "", error: "" };
+  update(job); await pause(500);
+  const item = guessItem(question);
+  if (!item) { job.status = "failed"; job.error = `I couldn't tell what you're looking for. Try one of: ${ITEMS.join(", ")}`; job.steps.push("Stopped: " + job.error); return update(job); }
+  job.steps.push(`Understood: ${item} (by keyword rules)`); update(job); await pause(600);
+  const max = guessMax(question); job.results = rank(item, max);
+  const n = job.results.length, lim = max != null ? ` at or under $${max}` : "";
+  job.steps.push(`Ranked ${n} ${n === 1 ? "place" : "places"}${lim}`); update(job); await pause(600);
+  const b = job.results[0];
+  job.summary = b ? `${b.name} is the best deal: $${b.price.toFixed(2)} and ${b.miles} miles away.` : `No place lists ${item}${lim}.`;
+  job.steps.push("Summary written (by a template)"); job.status = "done"; update(job);
+}
+
+// ---------- the real job: POST /api/ask, then poll /api/jobs/{id} ----------
+async function realJob(question, update) {
+  const r = await fetch(REAL + "/api/ask", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question }) });
+  if (!r.ok) throw new Error((await r.json()).detail);
+  const { id } = await r.json();
+  for (;;) {
+    const job = await (await fetch(`${REAL}/api/jobs/${id}`)).json();
+    update(job);
+    if (job.status !== "running") return;
+    await new Promise(w => setTimeout(w, 500));
+  }
+}
+
+// ---------- the demo widget ----------
+let mode = "fake", lastJob = null;
+try { if (localStorage.getItem("rxlite-mode") === "real") mode = "real"; } catch (e) {}
+const plans = [...new Set(PLACES.flatMap(p => p.accepts))].sort();
+plans.forEach(p => $("plan").add(new Option(p, p)));
+["cheapest cholesterol pills under $20", "I need a chest x-ray", "urgent care under $140", "a checkup near me", "pizza please"].forEach(q => {
+  const b = document.createElement("button"); b.type = "button"; b.className = "chip"; b.textContent = q;
+  b.onclick = () => { $("q").value = q; ask(); }; $("examples").append(b);
+});
+
+function show(job) {
+  lastJob = job;
+  const items = job.steps.map(s => `<li class="${s.startsWith("Stopped") ? "fail" : ""}">${esc(s)}</li>`);
+  if (job.status === "running") items.push('<li class="wait">working…</li>');
+  $("steps").innerHTML = items.join("");
+  $("summary").textContent = job.error || job.summary;
+  const plan = $("plan").value;
+  const shown = job.results.filter(p => !plan || p.accepts.includes(plan)).slice(0, 3);
+  $("results").innerHTML = shown.map((p, i) => `<tr class="${i === 0 ? "best" : ""}"><td>${esc(p.name)}</td><td class="num">$${p.price.toFixed(2)}</td><td class="num">${p.miles}</td><td>${p.accepts.map(a => `<span class="plan">${esc(a)}</span>`).join(" ") || '<span class="hint">none</span>'}</td></tr>`).join("")
+    || (job.results.length && plan ? `<tr><td colspan="4" class="hint">No ranked place takes ${esc(plan)}.</td></tr>` : "");
+}
+
+async function ask() {
+  const q = $("q").value.trim();
+  if (!q) { $("summary").textContent = "Type a question first."; return; }
+  $("ask").disabled = true;
+  try { await (mode === "fake" ? fakeJob : realJob)(q, show); }
+  catch (e) {
+    show({ status: "failed", steps: [], results: [], summary: "", error: "" });
+    $("summary").textContent = `The real demo did not answer at ${REAL}. Start it (build step 3), and open this page from its local file: the claude.ai viewer blocks localhost.`;
+  }
+  $("ask").disabled = false;
+}
+
+async function setMode(m) {
+  mode = m;
+  try { localStorage.setItem("rxlite-mode", m); } catch (e) {}
+  $("mode-fake").setAttribute("aria-pressed", m === "fake");
+  $("mode-real").setAttribute("aria-pressed", m === "real");
+  $("summary").className = "summary" + (m === "fake" ? " fake" : "");
+  if (m === "fake") { $("demo-status").textContent = "fake demo · no server · no AI"; return; }
+  $("demo-status").textContent = "checking localhost:8105…";
+  try {
+    const ctl = new AbortController(); setTimeout(() => ctl.abort(), 1500);
+    const r = await fetch(REAL + "/api/prices", { signal: ctl.signal });
+    $("demo-status").textContent = r.ok ? "real demo · connected to localhost:8105" : `real demo · server answered ${r.status}`;
+  } catch (e) { $("demo-status").textContent = "real demo · not reachable (see build step 3)"; }
+}
+$("mode-fake").onclick = () => setMode("fake");
+$("mode-real").onclick = () => setMode("real");
+$("ask").onclick = ask;
+$("q").addEventListener("keydown", e => { if (e.key === "Enter") ask(); });
+$("plan").onchange = () => lastJob && show(lastJob);
+setMode(mode);
+// Open at rest with a finished example so the panel is never empty.
+fakeJob("cheapest cholesterol pills under $20", show);
+
+// ---------- flow diagram ----------
+const W = 160, H = 54;
+const NODES = {
+  ask:    { c: 0, y: 60,  t: "Ask button",        s: "app.js · ask()",        d: "Sends the question with <code>POST /api/ask</code>, gets back a job id, then loops: fetch the job, draw it, wait 0.5 s, until <code>status</code> is not <code>running</code>." },
+  board:  { c: 0, y: 290, t: "Price board",       s: "app.js · loadBoard()",  d: "On page load, fetches every price grouped by item and fills the plan dropdown. The plan filter runs in the browser only." },
+  post:   { c: 1, y: 60,  t: "POST /api/ask",     s: "ask()",                 d: "Builds a job dict, stores it in <code>JOBS</code>, starts <code>run_job(job)</code> with <code>asyncio.create_task</code> and replies with the id at once. The button never waits for the AI." },
+  get:    { c: 1, y: 175, t: "GET /api/jobs/{id}", s: "job_status()",         d: "Returns the job dict as it is right now: <code>status</code>, <code>steps</code>, <code>results</code>, <code>summary</code>, <code>error</code>. The page calls this every 0.5 s." },
+  prices: { c: 1, y: 290, t: "GET /api/prices",   s: "all_prices()",          d: "Runs <code>rank()</code> for every item. No AI involved." },
+  s1:     { c: 2, y: 40,  t: "1 · Understand",    s: "which item?",           d: "Asks the AI to pick one item name from the list. If there is no key, the call fails, or the reply is not an exact item name, <code>guess_item()</code> looks for keywords instead. The step text says which one answered." },
+  s2:     { c: 2, y: 160, t: "2 · Rank",          s: "rank(item, max)",       d: "Price plus $0.40 per mile from the sample home location, cheapest total first. <code>guess_max_price()</code> reads limits like \"under $20\". Plain Python, no AI." },
+  s3:     { c: 2, y: 280, t: "3 · Summarize",     s: "two sentences",         d: "Gives the AI the top three facts and asks for two plain sentences with no medical advice. Without the AI, a template sentence names the best deal." },
+  data:   { c: 3, y: 160, t: "places.json",       s: "15 sample places",      d: "Name, kind, item, price, lat/lon and <code>accepts</code> (plans). Lite reads it once at start. The server never uses <code>accepts</code>; only the page does." },
+  ai:     { c: 3, y: 40,  t: "OpenRouter AI",     s: "ask_ai(prompt)",        d: "One POST to OpenRouter with a 20 s limit, using <code>OPENROUTER_MODEL</code> (default <code>google/gemini-2.0-flash-001</code>). Returns <code>None</code> on any failure so the caller falls back." },
+  rules:  { c: 3, y: 280, t: "Rules + template",  s: "guess_item(), f-string", d: "The fallback. It is the same logic the fake demo runs in this page." },
+};
+const COLS = ["Browser", "API routes", "Background job", "Data and AI"];
+const X = c => 20 + c * 260;
+function edges(key) {
+  return [
+    ["ask", "post", "run", "starts job"], ["post", "s1", "run", "create_task"],
+    ["s1", "s2", "run", ""], ["s2", "s3", "run", ""],
+    ["ask", "get", "poll", "every 0.5 s"], ["get", "s2", "poll", "reads JOBS"],
+    ["board", "prices", "run", "on load"], ["prices", "data", "run", ""],
+    ["s2", "data", "run", "reads"],
+    ["s1", "ai", key ? "run" : "idle", key ? "prompt" : "not called"],
+    ["s3", "ai", key ? "run" : "idle", ""],
+    ["s1", "rules", key ? "idle" : "run", key ? "if AI fails" : "keywords"],
+    ["s3", "rules", key ? "idle" : "run", ""],
+  ];
+}
+let key = false, sel = "ask";
+function drawFlow() {
+  const svg = $("flow"), ns = "http://www.w3.org/2000/svg";
+  svg.innerHTML = "";
+  COLS.forEach((c, i) => { const t = document.createElementNS(ns, "text"); t.setAttribute("x", X(i)); t.setAttribute("y", 18); t.setAttribute("class", "col-label"); t.textContent = c; svg.append(t); });
+  const gE = document.createElementNS(ns, "g"), gN = document.createElementNS(ns, "g"), gL = document.createElementNS(ns, "g");
+  svg.append(gE, gN, gL);
+  const E = edges(key);
+  // spread several edges meeting one node side
+  const outs = {}, ins = {};
+  E.forEach(([a, b]) => { (outs[a] ||= []).push(b); (ins[b] ||= []).push(a); });
+  const off = (list, id) => { const i = list.indexOf(id), n = list.length; return n === 1 ? 0 : (i / (n - 1) - 0.5) * H * 0.6; };
+  E.forEach(([a, b, cls, label]) => {
+    const A = NODES[a], B = NODES[b], p = document.createElementNS(ns, "path");
+    let d, lx, ly;
+    if (A.c === B.c) {
+      const x = X(A.c) + W / 2, y1 = A.y + H, y2 = B.y;
+      d = `M${x},${y1} L${x},${y2}`; lx = x + 6; ly = (y1 + y2) / 2;
+    } else {
+      const x1 = X(A.c) + W, y1 = A.y + H / 2 + off(outs[a], b), x2 = X(B.c), y2 = B.y + H / 2 + off(ins[b], a), mx = (x1 + x2) / 2;
+      d = `M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`; lx = x2 - 12; ly = y2 - 6;
+    }
+    p.setAttribute("d", d); p.setAttribute("class", "edge " + cls); p.dataset.a = a; p.dataset.b = b; gE.append(p);
+    if (label) {
+      const t = document.createElementNS(ns, "text"); t.setAttribute("x", lx); t.setAttribute("y", ly);
+      t.setAttribute("class", "edge-label"); t.setAttribute("text-anchor", A.c === B.c ? "start" : "end"); t.textContent = label; t.dataset.a = a; t.dataset.b = b; gL.append(t);
+    }
+  });
+  const usedAI = id => id === "ai" && !key;
+  Object.entries(NODES).forEach(([id, n]) => {
+    const g = document.createElementNS(ns, "g");
+    g.setAttribute("class", "node" + (id === sel ? " sel" : "") + (id === "ai" && key ? " ai" : "") + (usedAI(id) ? " off" : ""));
+    g.setAttribute("tabindex", "0"); g.setAttribute("role", "button"); g.setAttribute("aria-label", `${n.t}: ${n.s}`);
+    g.innerHTML = `<rect x="${X(n.c)}" y="${n.y}" width="${W}" height="${H}" rx="9"></rect><text class="t" x="${X(n.c) + 12}" y="${n.y + 22}">${esc(n.t)}</text><text class="s" x="${X(n.c) + 12}" y="${n.y + 40}">${esc(n.s)}</text>`;
+    const pick = () => { sel = id; drawFlow(); };
+    g.addEventListener("click", pick);
+    g.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(); } });
+    g.addEventListener("mouseenter", () => hover(id)); g.addEventListener("mouseleave", () => hover(null));
+    gN.append(g);
+  });
+  const n = NODES[sel];
+  $("detail").innerHTML = `<h3>${esc(n.t)} <span class="by">${esc(n.s)}</span></h3><p>${n.d}</p>`;
+}
+function hover(id) {
+  document.querySelectorAll("#flow .edge, #flow .edge-label").forEach(el => el.classList.toggle("dim-x", !!id && el.dataset.a !== id && el.dataset.b !== id));
+}
+function setKey(k) {
+  key = k; $("k-on").setAttribute("aria-pressed", k); $("k-off").setAttribute("aria-pressed", !k);
+  $("k-note").textContent = k ? "steps 1 and 3 ask the AI; the rules run only if it fails" : "both AI steps use the fallback rules";
+  drawFlow();
+}
+$("k-on").onclick = () => setKey(true); $("k-off").onclick = () => setKey(false);
+drawFlow();
+
+// ---------- code tabs and copy buttons ----------
+document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => {
+  document.querySelectorAll(".tabs button").forEach(x => x.setAttribute("aria-selected", x === b));
+  document.querySelectorAll("[data-pane]").forEach(p => p.hidden = p.dataset.pane !== b.dataset.tab);
+});
+document.querySelectorAll(".copy").forEach(b => b.onclick = async () => {
+  const text = b.closest(".code").querySelector("pre").textContent;
+  try { await navigator.clipboard.writeText(text); b.textContent = "Copied"; }
+  catch (e) { const r = document.createRange(); r.selectNodeContents(b.closest(".code").querySelector("pre")); getSelection().removeAllRanges(); getSelection().addRange(r); b.textContent = "Selected: press ⌘C"; }
+  setTimeout(() => b.textContent = "Copy", 1800);
+});
+
+// ---------- size chart ----------
+function drawChart() {
+  if (!window.Chart) { $("size").hidden = true; $("size-fallback").hidden = false; return; }
+  const css = getComputedStyle(document.documentElement), v = n => css.getPropertyValue(n).trim();
+  if (window._size) window._size.destroy();
+  window._size = new Chart($("size"), {
+    type: "bar",
+    data: { labels: ["Current app", "Lite"], datasets: [
+      { label: "Python backend", data: [735, 190], backgroundColor: v("--accent") },
+      { label: "Browser code", data: [309, 109], backgroundColor: v("--fake") } ] },
+    options: { indexAxis: "y", maintainAspectRatio: false, layout: { padding: { left: 6, right: 12 } },
+      scales: { x: { stacked: true, max: 1100, ticks: { color: v("--dim") }, grid: { color: v("--line") }, title: { display: true, text: "lines of code", color: v("--dim") } },
+                y: { stacked: true, ticks: { color: v("--ink"), font: { size: 13 } }, grid: { display: false } } },
+      plugins: { legend: { labels: { color: v("--ink") } }, tooltip: { callbacks: { footer: items => "total " + (items[0].dataIndex ? 299 : 1044) } } } }
+  });
+}
+drawChart();
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", drawChart);
+new MutationObserver(drawChart).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+</script>

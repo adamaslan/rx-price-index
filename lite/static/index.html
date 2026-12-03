@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Rx Price Index Lite</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 720px; margin: 2rem auto; padding: 0 1rem; background: #0d1117; color: #e6edf3; }
+    input, select, button { font: inherit; padding: .5rem .7rem; border-radius: 6px; border: 1px solid #30363d; background: #161b22; color: inherit; }
+    button { background: #2ea043; border-color: #2ea043; cursor: pointer; }
+    button:disabled { opacity: .5; cursor: wait; }
+    .card { border: 1px solid #30363d; border-radius: 8px; padding: 1rem; margin: 1rem 0; }
+    .plan { display: inline-block; font-size: .75rem; padding: 0 .4rem; margin-right: .25rem; border: 1px solid #8b949e; border-radius: 99px; }
+    .muted { color: #8b949e; font-size: .9rem; }
+    td { padding: .25rem .6rem .25rem 0; }
+  </style>
+</head>
+<body>
+  <h1>Rx Price Index Lite</h1>
+  <p class="muted">Sample data only. Not real places or prices.</p>
+
+  <div class="card">
+    <input id="question" size="40" value="cheapest cholesterol pills under $20">
+    <button id="ask">Ask</button>
+    <p class="muted">
+      Demo only, insurance:
+      <select id="plan"><option value="">any plan</option></select>
+    </p>
+    <ol id="steps"></ol>
+    <p id="summary"></p>
+    <table id="results"></table>
+  </div>
+
+  <h2>All prices</h2>
+  <div id="board"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
