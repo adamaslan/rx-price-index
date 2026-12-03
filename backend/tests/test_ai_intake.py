@@ -7,8 +7,7 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
-os.environ.pop("GEMINI_API_KEY", None)
-os.environ.pop("MISTRAL_API_KEY", None)
+os.environ.pop("OPENROUTER_API_KEY", None)
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 for module_name in list(sys.modules):
     if module_name == "app" or module_name.startswith("app."):
@@ -61,7 +60,7 @@ def test_intake_rejects_empty_text() -> None:
 
 
 def test_ai_reply_is_validated_and_bad_replies_fall_back(monkeypatch) -> None:
-    monkeypatch.setenv("GEMINI_API_KEY", "test")
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test")
 
     async def good(prompt, purpose):
         return '```json\n{"item": "chest x-ray", "kind": "hospital", "max_price": 200, "radius_miles": 20}\n```'
