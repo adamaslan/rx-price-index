@@ -113,22 +113,17 @@ def trigger_met(wf: Workflow, found: list[Place]) -> bool:
 
 
 def match_pharmacy(wf: Workflow, top: list[RankedPlace], places: list[Place]) -> list[Pair]:
-    drug, want = clean(wf.fill_drug), clean(wf.insurance)
-    pharmacies = [p for p in places if p.kind == "pharmacy" and clean(p.item) == drug]
-    # Rank the pharmacies once (the price limit is for the visit, not the drug), then each
-    # visit place takes the first one that shares a plan with it.
-    ranked = rank(wf.model_copy(update={"max_price": float("inf")}), pharmacies)
-    plans = [{clean(a) for a in ph.accepts} for ph in ranked]
+    pharmacies = [p for p in places if p.kind == "pharmacy" and clean(p.item) == clean(wf.fill_drug)]
     pairs = []
     for t in top:
         if t.kind == "pharmacy":
             continue
-        mine = [a for a in t.accepts if not want or clean(a) == want]
-        for ph, theirs in zip(ranked, plans):
-            shared = [a for a in mine if clean(a) in theirs]
-            if shared:
-                pairs.append(Pair(place=t.name, pharmacy=ph.name, shared_plans=shared, drug_price=ph.price, miles=ph.miles))
-                break
+        shared_with = lambda ph: [a for a in t.accepts if clean(a) in {clean(b) for b in ph.accepts} and (not wf.insurance or clean(a) == clean(wf.insurance))]
+        candidates = [ph for ph in pharmacies if shared_with(ph)]
+        best = rank(wf.model_copy(update={"max_price": float("inf")}), candidates)[:1]  # the limit is for the visit, not the drug
+        if best:
+            ph = best[0]
+            pairs.append(Pair(place=t.name, pharmacy=ph.name, shared_plans=shared_with(ph), drug_price=ph.price, miles=ph.miles))
     return pairs
 
 
