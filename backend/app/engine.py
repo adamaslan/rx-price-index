@@ -15,7 +15,6 @@ PLACES = Path(__file__).parent / "data" / "places.json"
 MILE_COST = 0.40  # dollars of effort per mile; arbitrary, tune it
 SUMMARY_MAX_CHARS = 1200
 _cache: dict[tuple, list[Place]] = {}
-_by_item: list = [None, {}]  # [the places list it was built from, places grouped by cleaned item]
 
 
 class PlacesUnavailable(RuntimeError):
@@ -58,18 +57,8 @@ def load_places() -> list[Place]:
     return places
 
 
-def _item_index(places: list[Place]) -> dict[str, list[Place]]:
-    # Built once per loaded file, so a fire looks up its item instead of scanning every row.
-    if _by_item[0] is not places:  # holds a reference, so the identity check cannot be fooled by id reuse
-        index: dict[str, list[Place]] = {}
-        for p in places:
-            index.setdefault(clean(p.item), []).append(p)
-        _by_item[:] = [places, index]
-    return _by_item[1]
-
-
 def in_scope(wf: Workflow, places: list[Place]) -> list[Place]:
-    found = list(_item_index(places).get(clean(wf.item), ()))
+    found = [p for p in places if clean(p.item) == clean(wf.item)]
     if wf.kind:
         found = [p for p in found if p.kind == wf.kind]
     if wf.insurance:
