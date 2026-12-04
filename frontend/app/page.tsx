@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { demoApi } from "./demo";
+import { demoApi, OPENROUTER_FREE_MODEL } from "./demo";
 
 const DEMO = process.env.NEXT_PUBLIC_DEMO === "1"; // static Pages build: no backend, sample data in the browser
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE ?? "http://localhost:8104";
@@ -37,7 +37,8 @@ export default function Home() {
   const [runs, setRuns] = useState<Run[]>([]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [ai, setAi] = useState<"ok" | "timeout" | "off">("ok"); // demo only: how the mock AI call behaves
+  const [ai, setAi] = useState<"ok" | "timeout" | "off" | "live">("ok"); // demo only: how the AI call behaves
+  const [orKey, setOrKey] = useState(""); // demo only: visitor's own free OpenRouter key, kept in this browser only
 
   async function loadRuns() {
     try {
@@ -47,7 +48,8 @@ export default function Home() {
     }
   }
 
-  useEffect(() => { loadRuns(); }, []);
+  useEffect(() => { loadRuns(); setOrKey(localStorage.getItem("openrouter_key") ?? ""); }, []);
+  useEffect(() => { if (orKey) localStorage.setItem("openrouter_key", orKey); else localStorage.removeItem("openrouter_key"); }, [orKey]);
 
   async function createAndFire() {
     if (busy) return;
@@ -59,7 +61,7 @@ export default function Home() {
       const wf = await api<{ id: string }>("/api/workflows", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ item, insurance, max_price: maxPrice, radius_miles: radius, ...(DEMO ? { ai } : {}) }),
+        body: JSON.stringify({ item, insurance, max_price: maxPrice, radius_miles: radius, ...(DEMO ? { ai, ...(ai === "live" ? { openrouter_key: orKey } : {}) } : {}) }),
       });
       setResult(await api<Result>(`/api/workflows/${wf.id}/fire`, { method: "POST" }));
       loadRuns();
@@ -109,8 +111,25 @@ export default function Home() {
               <option value="ok">works (about 1 s)</option>
               <option value="timeout">times out, falls back to plain text</option>
               <option value="off">off</option>
+              <option value="live">real call, my OpenRouter key (free model)</option>
             </select>
           </label>
+        )}
+        {DEMO && ai === "live" && (
+          <div className="mt-2 grid gap-1 text-xs text-dim">
+            <input
+              aria-label="OpenRouter API key"
+              type="password"
+              autoComplete="off"
+              placeholder="Paste your own OpenRouter key (sk-or-...)"
+              className={field}
+              value={orKey}
+              onChange={(e) => setOrKey(e.target.value.trim())}
+            />
+            <span>
+              Your key stays in this browser (localStorage) and goes only to openrouter.ai. Free model only: {OPENROUTER_FREE_MODEL}. Without a key, or if the call fails, the plain summary is used. Clear the box to forget the key.
+            </span>
+          </div>
         )}
         {error && <p role="alert" className="mt-3 text-sm font-semibold text-neon-red">{error}</p>}
 
