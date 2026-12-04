@@ -5,7 +5,7 @@ import rows from "./places.json";
 
 type P = { name: string; kind: string; lat: number; lon: number; item: string; price: number; accepts: string[] };
 type Ranked = P & { miles: number; score: number };
-type AiMode = "ok" | "timeout" | "off";
+type AiMode = "ok" | "timeout" | "off" | "live";
 type Wf = { id: string; item: string; insurance: string; max_price: number; radius_miles: number; ai: AiMode };
 type Pair = { place: string; pharmacy: string; shared_plans: string[]; drug_price: number; miles: number };
 
@@ -15,6 +15,12 @@ const HOME = { lat: 40.7128, lon: -74.006 };
 const DRUG = "atorvastatin 20 mg";
 const clean = (s: string) => s.split(/\s+/).filter(Boolean).join(" ").toLowerCase();
 const newId = () => Math.random().toString(16).slice(2, 10);
+
+// Free OpenRouter model (id must end in ":free"). Checked against https://openrouter.ai/api/v1/models?max_price=0 on 2026-12-03.
+// The free list changes; if this id is retired the live call fails and the summary falls back to plain text.
+export const OPENROUTER_FREE_MODEL = "google/gemma-4-31b-it:free";
+const LIVE_CAP_MS = 20_000;
+const keys = new Map<string, string>(); // workflow id -> visitor's own key; in memory only, never put in a response or the build
 
 const AI_CAP_MS = 3000; // the real backend caps at 20 s; shortened so the demo fallback is quick to see
 const wait = (ms: number, signal: AbortSignal) =>
@@ -39,17 +45,36 @@ async function mockGenerateText(top: Ranked[], pairs: Pair[], item: string, mode
   return `${s1} ${s2} ${s3}`;
 }
 
+// Real call, straight from the browser to OpenRouter, with the visitor's own key. Free model only.
+async function liveGenerateText(top: Ranked[], pairs: Pair[], item: string, key: string, signal: AbortSignal): Promise<string> {
+  if (!OPENROUTER_FREE_MODEL.endsWith(":free")) throw new Error("refusing a non-free model");
+  const facts = JSON.stringify({ item, top: top.map(({ name, kind, price, miles }) => ({ name, kind, price, miles })), pairs });
+  const prompt = `Write exactly three plain sentences summarizing these sample price results. Use only the numbers given. Do not give medical advice.\n${facts}`;
+  const r = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+    method: "POST",
+    signal,
+    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ model: OPENROUTER_FREE_MODEL, messages: [{ role: "user", content: prompt }], max_tokens: 300 }),
+  });
+  if (!r.ok) throw new Error(`OpenRouter ${r.status}`);
+  const body = await r.json();
+  return String(body?.choices?.[0]?.message?.content ?? "");
+}
+
 // Mirrors engine.ai_summary: any AI failure (error, timeout, blank reply) falls back to the plain summary.
-async function aiSummary(top: Ranked[], pairs: Pair[], item: string, mode: AiMode, plain: string): Promise<{ text: string; detail: string }> {
+async function aiSummary(top: Ranked[], pairs: Pair[], item: string, mode: AiMode, plain: string, key = ""): Promise<{ text: string; detail: string }> {
   if (mode === "off") return { text: plain, detail: "summary written without AI (AI off)" };
+  if (mode === "live" && !key) return { text: plain, detail: "summary written without AI (no OpenRouter key entered)" };
   const ctl = new AbortController();
-  const cap = setTimeout(() => ctl.abort(), AI_CAP_MS);
+  const cap = setTimeout(() => ctl.abort(), mode === "live" ? LIVE_CAP_MS : AI_CAP_MS);
   try {
-    const text = (await mockGenerateText(top, pairs, item, mode, ctl.signal)).trim();
+    const raw = mode === "live" ? await liveGenerateText(top, pairs, item, key, ctl.signal) : await mockGenerateText(top, pairs, item, mode, ctl.signal);
+    const text = raw.trim();
     if (!text) return { text: plain, detail: "summary written without AI (AI reply was empty)" };
-    return { text, detail: "summary written by AI (mock model, no network call)" };
-  } catch {
-    return { text: plain, detail: "summary written without AI (AI timed out)" };
+    return { text, detail: mode === "live" ? `summary written by AI (OpenRouter free model ${OPENROUTER_FREE_MODEL})` : "summary written by AI (mock model, no network call)" };
+  } catch (e) {
+    const why = mode === "live" && e instanceof Error && e.message.startsWith("OpenRouter") ? e.message : "AI timed out";
+    return { text: plain, detail: `summary written without AI (${why})` };
   } finally {
     clearTimeout(cap);
   }
@@ -80,6 +105,7 @@ export async function demoApi(path: string, init?: RequestInit): Promise<unknown
     const b = JSON.parse(String(init.body));
     const wf: Wf = { id: newId(), item: b.item, insurance: b.insurance ?? "", max_price: b.max_price, radius_miles: b.radius_miles, ai: b.ai ?? "ok" };
     workflows.set(wf.id, wf);
+    if (wf.ai === "live" && typeof b.openrouter_key === "string" && b.openrouter_key.trim()) keys.set(wf.id, b.openrouter_key.trim());
     return wf;
   }
   const fire = path.match(/^\/api\/workflows\/(\w+)\/fire$/);
@@ -113,7 +139,8 @@ export async function demoApi(path: string, init?: RequestInit): Promise<unknown
     if (pairs.length) {
       plain += ` It shares ${pairs[0].shared_plans.join(", ")} with ${pairs[0].pharmacy}, which lists ${DRUG} at $${pairs[0].drug_price.toFixed(2)}.`;
     }
-    const ai = await aiSummary(top, pairs, wf.item, wf.ai, plain);
+    const ai = await aiSummary(top, pairs, wf.item, wf.ai, plain, keys.get(wf.id) ?? "");
+    keys.delete(wf.id);
     const summary = ai.text;
     runs.push({ id, status: "completed", summary, created_at });
     return {
