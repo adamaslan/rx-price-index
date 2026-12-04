@@ -1,0 +1,498 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Care Price Index: 80% vs 100%</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: a lab report. Ledger header, git-graph strip, then one card per feature
+   that flips between its shipped 80% and its 100% commit, with the measured delta beside the code. */
+:root {
+  --bg: #f2f5f4;
+  --surface: #ffffff;
+  --ink: #12201f;
+  --dim: #56686a;
+  --line: #d5dfdd;
+  --code-bg: #eef3f2;
+  --full: #0f7a6c;      /* 100% */
+  --full-soft: #d6efe9;
+  --part: #b26a00;      /* 80% */
+  --part-soft: #f8e9cf;
+  --bad: #b3261e;
+  --display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
+  --body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0d1415; --surface: #142022; --ink: #e4eeec; --dim: #93a7a6; --line: #26393a;
+    --code-bg: #0f1a1b; --full: #3cc7b2; --full-soft: #123631; --part: #f0a83a; --part-soft: #3a2a10; --bad: #ff7a70;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0d1415; --surface: #142022; --ink: #e4eeec; --dim: #93a7a6; --line: #26393a;
+  --code-bg: #0f1a1b; --full: #3cc7b2; --full-soft: #123631; --part: #f0a83a; --part-soft: #3a2a10; --bad: #ff7a70;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.55 var(--body); }
+main { max-width: 1120px; margin: 0 auto; padding: 40px 20px 80px; display: grid; gap: 48px; }
+h1, h2, h3 { font-family: var(--display); text-wrap: balance; margin: 0; letter-spacing: -0.01em; }
+h1 { font-size: clamp(2rem, 4.4vw, 3.1rem); line-height: 1.08; font-weight: 800; max-width: 22ch; }
+h2 { font-size: 1.6rem; font-weight: 800; }
+h3 { font-size: 1.15rem; font-weight: 600; }
+p { margin: 0; max-width: 68ch; }
+code, pre, .mono { font-family: var(--mono); }
+a { color: var(--full); }
+.eyebrow { font: 500 0.78rem/1.4 var(--mono); text-transform: uppercase; letter-spacing: 0.08em; color: var(--dim); }
+.lede { color: var(--dim); font-size: 1.08rem; }
+header { display: grid; gap: 16px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-top: 8px; }
+.tile { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; display: grid; gap: 2px; }
+.tile b { font: 800 1.7rem/1.1 var(--display); font-variant-numeric: tabular-nums; }
+.tile > span { color: var(--dim); font-size: 0.88rem; }
+.p80 { color: var(--part); } .p100 { color: var(--full); }
+section { display: grid; gap: 18px; }
+.section-head { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; padding: 3px; background: var(--surface); }
+.seg button { font: 600 0.88rem var(--body); border: 0; background: transparent; color: var(--dim); padding: 7px 16px; border-radius: 999px; cursor: pointer; }
+.seg button[aria-pressed="true"][data-v="80"] { background: var(--part-soft); color: var(--part); }
+.seg button[aria-pressed="true"][data-v="100"] { background: var(--full-soft); color: var(--full); }
+button:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--full); outline-offset: 2px; }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 18px; }
+.graph-wrap { overflow-x: auto; }
+.graph-wrap svg { min-width: 860px; width: 100%; display: block; }
+.gnode { cursor: pointer; }
+.gnode circle { transition: r .15s; }
+.gnode.dim { opacity: .25; }
+.glabel { font: 500 10.5px var(--mono); fill: var(--dim); }
+.gtag { font: 600 12px var(--mono); }
+#graph-detail { margin-top: 14px; border-top: 1px dashed var(--line); padding-top: 14px; display: grid; gap: 8px; }
+.cmd { display: flex; gap: 8px; align-items: stretch; flex-wrap: wrap; }
+.cmd pre { flex: 1 1 320px; margin: 0; background: var(--code-bg); border: 1px solid var(--line); border-radius: 8px; padding: 9px 12px; font-size: 0.85rem; overflow-x: auto; }
+.copy { font: 600 0.8rem var(--body); border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 8px; padding: 0 12px; cursor: pointer; min-height: 36px; }
+.copy:hover { border-color: var(--full); }
+.cards { display: grid; gap: 16px; }
+.card { background: var(--surface); border: 1px solid var(--line); border-left: 5px solid var(--part); border-radius: 12px; padding: 18px 20px; display: grid; gap: 14px; scroll-margin-top: 16px; }
+.card.v100 { border-left-color: var(--full); }
+.card.flash { box-shadow: 0 0 0 3px var(--full-soft); }
+.card-top { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: baseline; justify-content: space-between; }
+.num { font: 600 0.8rem var(--mono); color: var(--dim); margin-right: 8px; }
+.pill { font: 600 0.75rem var(--mono); padding: 3px 9px; border-radius: 999px; border: 1px solid; white-space: nowrap; }
+.pill.v80 { color: var(--part); border-color: var(--part); background: var(--part-soft); }
+.pill.v100 { color: var(--full); border-color: var(--full); background: var(--full-soft); }
+.card-body { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 18px; }
+@media (max-width: 820px) { .card-body { grid-template-columns: 1fr; } }
+.card pre.snip { margin: 0; background: var(--code-bg); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; font-size: 0.8rem; line-height: 1.5; overflow-x: auto; white-space: pre; }
+.snip .c { color: var(--dim); }
+.why { display: grid; gap: 8px; font-size: 0.94rem; }
+.why dt { font: 600 0.74rem var(--mono); text-transform: uppercase; letter-spacing: .06em; color: var(--dim); }
+.why dd { margin: 0 0 4px; }
+.metrics { display: grid; gap: 6px; }
+.metric { display: grid; grid-template-columns: 1fr auto auto auto; gap: 8px; align-items: baseline; font-size: 0.88rem; padding: 6px 0; border-bottom: 1px dotted var(--line); font-variant-numeric: tabular-nums; }
+.metric:last-child { border-bottom: 0; }
+.metric .a { color: var(--part); font-family: var(--mono); }
+.metric .b { color: var(--full); font-family: var(--mono); font-weight: 600; }
+.metric .x { color: var(--dim); font-family: var(--mono); font-size: 0.78rem; }
+.metric.on80 .a, .metric.on100 .b { text-decoration: underline; text-underline-offset: 3px; }
+.meta { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 0.82rem; color: var(--dim); }
+.meta code { color: var(--ink); }
+.charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
+.chart-box { position: relative; height: 300px; }
+.chart-fallback { font: 0.85rem var(--mono); color: var(--dim); white-space: pre-wrap; }
+table { width: 100%; border-collapse: collapse; font-size: 0.9rem; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font: 600 0.74rem var(--mono); text-transform: uppercase; letter-spacing: .06em; color: var(--dim); }
+td.r { text-align: right; font-family: var(--mono); }
+.tbl-wrap { overflow-x: auto; }
+.badge-bad { color: var(--bad); font-weight: 600; }
+ol.steps { margin: 0; padding: 0; list-style: none; counter-reset: s; display: grid; gap: 14px; }
+ol.steps li { counter-increment: s; display: grid; grid-template-columns: 34px 1fr; gap: 12px; }
+ol.steps li::before { content: counter(s); font: 800 1.2rem var(--display); color: var(--full); }
+ol.steps li > div { display: grid; gap: 8px; }
+.expect { font-size: 0.86rem; color: var(--dim); }
+footer { color: var(--dim); font-size: 0.88rem; display: grid; gap: 10px; border-top: 1px solid var(--line); padding-top: 20px; }
+footer ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+</style>
+</head>
+<body>
+<main>
+
+<header>
+  <p class="eyebrow">rx-price-index · take-home · measured 2026-12-03 · 20,000-row synthetic price file</p>
+  <h1>Nine features shipped at 80%, each one commit away from 100%</h1>
+  <p class="lede">The app was first built to run optimally, then stepped down feature by feature. Every step-down is its own commit, so reverting any one of them restores that feature alone. All nine were checked one at a time: each applies cleanly and passes the tests.</p>
+  <div class="tiles">
+    <div class="tile"><b><span class="p80">43.8</span> → <span class="p100">6.0</span> ms</b><span>whole fire, median p50 of 3 runs (7.3× faster)</span></div>
+    <div class="tile"><b><span class="p80">18</span> → <span class="p100">27</span></b><span>backend tests passing</span></div>
+    <div class="tile"><b>9 / 9</b><span>step-downs revert cleanly on their own</span></div>
+    <div class="tile"><b><span class="p80">1/3</span> → <span class="p100">3/3</span></b><span>typed requests the intake parses right</span></div>
+  </div>
+</header>
+
+<section aria-labelledby="h-graph">
+  <div class="section-head">
+    <h2 id="h-graph">How the two branches relate</h2>
+    <p class="eyebrow">click a feature dot or card</p>
+  </div>
+  <div class="panel">
+    <div class="graph-wrap"><svg id="graph" viewBox="0 0 1000 205" role="group" aria-label="Commit graph: base, nine 100% commits, nine 80% step-down commits"></svg></div>
+    <div id="graph-detail" aria-live="polite"></div>
+  </div>
+</section>
+
+<section aria-labelledby="h-features">
+  <div class="section-head">
+    <h2 id="h-features">Feature by feature</h2>
+    <div class="seg" role="group" aria-label="Show code for">
+      <button type="button" data-v="80" aria-pressed="true">80% shipped</button>
+      <button type="button" data-v="100" aria-pressed="false">100% version</button>
+    </div>
+  </div>
+  <div class="cards" id="cards"></div>
+</section>
+
+<section aria-labelledby="h-charts">
+  <h2 id="h-charts">Where the time goes</h2>
+  <div class="charts">
+    <div class="panel"><h3>80% vs 100%, p50 milliseconds</h3><p class="expect">Median of 3 alternating runs, 60 samples each, 20,000 rows.</p><div class="chart-box"><canvas id="c-latency" aria-label="Latency bar chart"></canvas></div><div class="chart-fallback" id="f-latency"></div></div>
+    <div class="panel"><h3>Whole fire with one feature restored</h3><p class="expect">p50 ms in a separate window; 80% baseline there was 31.8 ms.</p><div class="chart-box"><canvas id="c-solo" aria-label="Per-feature restore bar chart"></canvas></div><div class="chart-fallback" id="f-solo"></div></div>
+  </div>
+</section>
+
+<section aria-labelledby="h-probe">
+  <h2 id="h-probe">Behaviour probe, both branches</h2>
+  <p class="lede">Same script, <code>backend/bench/bench.py</code>, run unchanged on each branch. HTTP goes to a mock transport; no real AI provider is called.</p>
+  <div class="panel tbl-wrap"><table id="probe"><thead><tr><th>Check</th><th>Feature</th><th class="r">80%</th><th class="r">100%</th></tr></thead><tbody></tbody></table></div>
+</section>
+
+<section aria-labelledby="h-demo">
+  <h2 id="h-demo">How to show it in the interview</h2>
+  <ol class="steps">
+    <li><div><p>Start on the shipped 80% branch and take the baseline.</p>
+      <div class="cmd"><pre>git switch takehome/80 &amp;&amp; cd backend &amp;&amp; python -m pytest -q &amp;&amp; python -m bench.bench</pre><button class="copy" type="button">Copy</button></div>
+      <p class="expect">Expect 18 passed, then a JSON report: fire_end_to_end p50 around 30–45 ms, provider_clients_for_20_calls 20.</p></div></li>
+    <li><div><p>Restore one feature live, for example the ranking pass.</p>
+      <div class="cmd"><pre>git revert --no-edit a1a21e8 &amp;&amp; python -m pytest -q &amp;&amp; python -m bench.bench</pre><button class="copy" type="button">Copy</button></div>
+      <p class="expect">Expect 19 passed (the brute-force box test comes back) and a lower scope_and_rank.</p></div></li>
+    <li><div><p>Read the 100% change itself, as the reviewer would.</p>
+      <div class="cmd"><pre>git show 2b05a60 --stat --patch</pre><button class="copy" type="button">Copy</button></div></div></li>
+    <li><div><p>Jump to the whole 100% version.</p>
+      <div class="cmd"><pre>git switch takehome/optimal &amp;&amp; python -m pytest -q &amp;&amp; python -m bench.bench</pre><button class="copy" type="button">Copy</button></div>
+      <p class="expect">Expect 27 passed and fire_end_to_end p50 around 4–6 ms.</p></div></li>
+  </ol>
+</section>
+
+<footer>
+  <p><b>Sources.</b> Branches <code>takehome/optimal</code> (tag <code>optimal-100</code>) and <code>takehome/80</code> (tag <code>takehome-80</code>). Numbers come from <code>backend/bench/bench.py</code> on an Apple laptop under normal load, so absolute times move between runs while the ratios hold. All places, prices and plans are invented sample data.</p>
+  <p><b>Not verified.</b></p>
+  <ul>
+    <li>Live AI calls. The provider was mocked, and no key was used.</li>
+    <li>The frontend changes (F9) in a browser. They pass <code>tsc</code> and <code>next build</code>; cancel and abort were not clicked through.</li>
+    <li>The GitHub Pages deploy. Nothing was pushed.</li>
+    <li>The 20,000-row file is synthetic. The real sample has 15 rows, where every version answers in under a millisecond.</li>
+  </ul>
+</footer>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script>
+const FEATURES = [
+  { id: "f1", n: "F1", name: "Price data index", area: "backend/app/engine.py", opt: "153bc2e", down: "a5ba172", tests: 0,
+    now80: "Each fire scans every row and cleans every item string to find its item.",
+    gap: "Linear work per request in the size of the whole price file.",
+    fine: "With the 15-row sample this is invisible, and the file is already cached by mtime.",
+    c80: `<span class="c"># every fire, every row</span>
+def in_scope(wf, places):
+    found = [p for p in places
+             if clean(p.item) == clean(wf.item)]`,
+    c100: `<span class="c"># built once per loaded file, keyed by identity</span>
+def in_scope(wf, places):
+    found = list(_item_index(places)
+                 .get(clean(wf.item), ()))`,
+    metrics: [["scope + rank p50, this feature alone", "11.7 ms", "5.0 ms", "2.3×"], ["whole fire p50, this feature alone", "31.8 ms", "26.0 ms", ""]] },
+  { id: "f2", n: "F2", name: "Ranking pass", area: "backend/app/engine.py", opt: "2b05a60", down: "a1a21e8", tests: 1,
+    now80: "Haversine on every in-scope row, a Pydantic model per row, a full sort. The trigger and the rank step each do this.",
+    gap: "Two full passes per fire, and models built for rows that are thrown away.",
+    fine: "Correct and simple to read; the cost only shows at thousands of places.",
+    c80: `for p in found:
+    d = miles_between(...)          <span class="c"># every row</span>
+    ranked.append(RankedPlace(...)) <span class="c"># model per row</span>
+return sorted(ranked, key=...)
+<span class="c"># run_workflow: trigger_met() ranks, then rank()[:3] ranks again</span>`,
+    c100: `dlat, dlon = _box(wf.lat, wf.radius_miles) <span class="c"># cheap reject</span>
+hits.append((score, p.name, d, p))       <span class="c"># tuples only</span>
+chosen = heapq.nsmallest(limit, hits, key=key)
+return [RankedPlace(...) for ... in chosen]
+best = rank(wf, found, limit=3)  <span class="c"># one pass serves both</span>`,
+    metrics: [["scope + rank p50, all features", "13.8 ms", "1.1 ms", "12.6×"], ["whole fire p50, this feature alone", "31.8 ms", "23.9 ms", ""], ["box test near poles + antimeridian", "none", "passes", ""]] },
+  { id: "f3", n: "F3", name: "Pharmacy pairing", area: "backend/app/engine.py", opt: "13d68b6", down: "be50f97", tests: 0,
+    now80: "For each of the top places, every pharmacy is re-filtered and re-ranked, with plan sets rebuilt inside a lambda.",
+    gap: "Up to three full pharmacy rankings per fire where one would do.",
+    fine: "Readable, and the tie order is already deterministic.",
+    c80: `for t in top:
+    shared_with = lambda ph: [...]   <span class="c"># sets rebuilt</span>
+    candidates = [ph for ph in pharmacies if shared_with(ph)]
+    best = rank(..., candidates)[:1] <span class="c"># per place</span>`,
+    c100: `ranked = rank(no_price_cap, pharmacies)  <span class="c"># once</span>
+plans = [{clean(a) for a in ph.accepts} for ph in ranked]
+for t in top:
+    <span class="c"># first ranked pharmacy that shares a plan</span>`,
+    metrics: [["pairing p50, all features", "26.1 ms", "2.6 ms", "10×"], ["pairing p50, this feature alone", "18.0 ms", "4.6 ms", "3.9×"], ["whole fire p50, this feature alone", "31.8 ms", "20.2 ms", ""]] },
+  { id: "f4", n: "F4", name: "AI provider client", area: "backend/app/ai_providers.py, main.py", opt: "1a98fa2", down: "8766c89", tests: 2,
+    now80: "A new HTTP client (and TLS handshake) for every AI call. Any error is retried, including a 401.",
+    gap: "Slower AI calls, and a bad key costs a wasted request plus a sleep.",
+    fine: "Correct behaviour with timeouts and a fallback; this is tuning.",
+    c80: `async with httpx.AsyncClient(timeout=45) as client:
+    ...                                  <span class="c"># new TLS each call</span>
+except Exception:
+    await asyncio.sleep(0.75 * attempt)  <span class="c"># retries a 401</span>`,
+    c100: `await _http().post(...)   <span class="c"># pooled, closed in lifespan</span>
+retry = attempt < MAX_ATTEMPTS and _retryable(exc)
+<span class="c"># 408/409/425/429/5xx and timeouts only</span>
+await asyncio.sleep(_delay(exc, attempt))
+<span class="c"># Retry-After (≤ 5 s) or jittered backoff</span>`,
+    metrics: [["HTTP clients for 20 calls", "20", "1", ""], ["requests sent on a 401", "2", "1", ""]] },
+  { id: "f5", n: "F5", name: "AI summary", area: "backend/app/engine.py, summary_guard.py", opt: "5df733c", down: "f057d25", tests: 2,
+    now80: "The prompt carries coordinates, addresses and provenance. Whatever the model writes is shown, and identical runs call it again.",
+    gap: "A made-up price would be shown as fact; tokens and money are spent twice.",
+    fine: "Timeout, empty-reply and error fallbacks already exist.",
+    c80: `prompt = f"... {[r.model_dump() for r in top]} ..."
+<span class="c"># lat, lon, address, source, as_of included</span>
+return text, "summary written by AI"  <span class="c"># any number</span>`,
+    c100: `facts = [{"name", "kind", "price", "miles", "plans"}]
+if (hit := _SUMMARY_CACHE.get(key)) is not None:
+    return hit, "summary written by AI (cached)"
+if bad := invented_numbers(text, prompt):
+    return plain_summary(...)    <span class="c"># fall back</span>`,
+    metrics: [["AI calls for 10 identical runs", "10", "1", ""], ["prompt size, characters", "1,022", "755", "−26%"], ["reply with an invented $3.99 shown", "yes", "no", ""]] },
+  { id: "f6", n: "F6", name: "Free-text intake", area: "backend/app/stub_model.py, frontend/app/demo.ts", opt: "4572d82", down: "375f497", tests: 1,
+    now80: "The keyword stub reads \"under 10 miles\" as a $10 price limit, and \"up to 25 mi\" as $25.",
+    gap: "A reasonable sentence silently produces the wrong search.",
+    fine: "AI intake, when a key is set, is validated against the workflow rules either way.",
+    c80: `PRICE_RE = r"(?:under|below|up to|...)\\s*\\$?\\s*(\\d+(?:\\.\\d+)?)"
+<span class="c"># "urgent care under 10 miles" → max_price = 10</span>`,
+    c100: `PRICE_RE = r"...(\\d+(?:\\.\\d+)?)(?![\\d.]|\\s*(?:miles?|mi)\\b)"
+<span class="c"># a number with a distance unit is a radius</span>
+<span class="c"># same fix in the browser demo copy</span>`,
+    metrics: [["test phrases parsed right", "1/3", "3/3", ""]] },
+  { id: "f7", n: "F7", name: "Run history store", area: "backend/app/runtime.py", opt: "d4677ef", down: "c25b27f", tests: 1,
+    now80: "Every run is kept in memory forever, and listing sorts all of them each time.",
+    gap: "Memory grows without bound; /api/runs slows as history grows.",
+    fine: "Workflows and events were already capped; runs were the one left out.",
+    c80: `RUNS: dict[str, dict] = {}            <span class="c"># unbounded</span>
+def list_runs(limit=25):
+    return sorted(RUNS.values(), ...)[:limit]`,
+    c100: `RUNS: OrderedDict = OrderedDict()     <span class="c"># MAX_RUNS = 500</span>
+while len(RUNS) > MAX_RUNS: RUNS.popitem(last=False)
+def list_runs(limit=25):
+    return list(islice(reversed(RUNS.values()), limit))`,
+    metrics: [["runs held after 10,000", "10,000", "500", ""], ["run store memory", "5,605 KiB", "382 KiB", "−93%"], ["list_runs p50 at 10,000", "0.67 ms", "0.001 ms", ""]] },
+  { id: "f8", n: "F8", name: "API hardening", area: "backend/app/main.py, runtime.py", opt: "a46c303", down: "086c466", tests: 2,
+    now80: "CORS defaults to every origin with credentials on. /debug shows run input previews to anyone.",
+    gap: "Any site can read API responses from a logged-in browser; internals leak.",
+    fine: "The start scripts set explicit origins, so the default only bites when they are skipped.",
+    c80: `allow_origins=allowed_origins()   <span class="c"># default "*"</span>
+allow_credentials=True
+@app.get("/debug")
+async def debug(): return debug_snapshot()`,
+    c100: `allow_credentials="*" not in ORIGINS  <span class="c"># default: localhost:3104</span>
+allow_methods=["GET", "POST"]
+<span class="c"># /debug: 404 unless DEBUG_TOKEN matches (hmac.compare_digest)</span>
+response.headers.update(SECURITY_HEADERS)  <span class="c"># nosniff, DENY</span>`,
+    metrics: [["/debug without a token", "200", "404", ""], ["unknown origin granted CORS", "yes", "no", ""], ["nosniff header", "no", "yes", ""]] },
+  { id: "f9", n: "F9", name: "Frontend request flow", area: "frontend/app/page.tsx, demo.ts", opt: "340761a", down: "70bb7d0", tests: 0,
+    now80: "The kind the intake parsed (\"at a hospital\") is never sent. A run cannot be cancelled, and the intake button can fire twice.",
+    gap: "The form looks filled in, but the search ignores part of it.",
+    fine: "Inputs are validated, errors show the server's reason, and requests time out at 30 s.",
+    c80: `body: JSON.stringify({ item, insurance,
+  max_price: maxPrice, radius_miles: radius })  <span class="c"># no kind</span>
+&lt;button disabled={busy}&gt;Running…&lt;/button&gt;`,
+    c100: `body: JSON.stringify({ item, kind, insurance, ... }),
+signal: ctl.signal,   <span class="c"># AbortSignal.any with the 30 s timeout</span>
+onClick={busy ? cancelRun : createAndFire}
+&lt;div aria-live="polite"&gt;   <span class="c"># results are announced</span>`,
+    metrics: [["intake kind reaches the search", "no", "yes", ""], ["tsc + next build", "pass", "pass", ""]] },
+];
+
+const PROBE = [
+  ["HTTP clients for 20 AI calls", "F4", "20", "1"],
+  ["Requests sent on a 401", "F4", "2", "1"],
+  ["AI calls for 10 identical summaries", "F5", "10", "1"],
+  ["Summary prompt, characters", "F5", "1,022", "755"],
+  ["Invented price accepted", "F5", "yes", "no"],
+  ["Intake phrases parsed right", "F6", "1/3", "3/3"],
+  ["Runs kept after 10,000", "F7", "10,000", "500"],
+  ["Run store memory", "F7", "5,605 KiB", "382 KiB"],
+  ["/debug status, no token", "F8", "200", "404"],
+  ["Unknown origin allowed by CORS", "F8", "yes", "no"],
+  ["nosniff header present", "F8", "no", "yes"],
+];
+
+let view = "80";
+try { view = localStorage.getItem("rx-view") || "80"; } catch (e) {}
+
+function esc(s) { return s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c])); }
+
+function cmdBlock(cmd) {
+  return `<div class="cmd"><pre>${esc(cmd)}</pre><button class="copy" type="button">Copy</button></div>`;
+}
+
+function renderCards() {
+  const root = document.getElementById("cards");
+  root.innerHTML = FEATURES.map((f) => `
+    <article class="card ${view === "100" ? "v100" : ""}" id="${f.id}" aria-labelledby="${f.id}-h">
+      <div class="card-top">
+        <h3 id="${f.id}-h"><span class="num">${f.n}</span>${f.name}</h3>
+        <span class="pill ${view === "100" ? "v100" : "v80"}">${view === "100" ? "100% · " + f.opt : "80% shipped · " + f.down}</span>
+      </div>
+      <div class="card-body">
+        <div style="display:grid;gap:10px;min-width:0">
+          <pre class="snip">${view === "100" ? f.c100 : f.c80}</pre>
+          <div class="meta"><span>files <code>${f.area}</code></span><span>tests added at 100%: <code>${f.tests}</code></span></div>
+        </div>
+        <dl class="why">
+          <dt>What 80% does</dt><dd>${f.now80}</dd>
+          <dt>What it costs</dt><dd>${f.gap}</dd>
+          <dt>Why 80% is defensible</dt><dd>${f.fine}</dd>
+        </dl>
+      </div>
+      <div class="metrics">${f.metrics.map((m) => `<div class="metric on${view}"><span>${m[0]}</span><span class="a">${m[1]}</span><span class="b">→ ${m[2]}</span><span class="x">${m[3]}</span></div>`).join("")}</div>
+      ${cmdBlock(`git revert --no-edit ${f.down}   # restore ${f.n} to 100% on takehome/80`)}
+    </article>`).join("");
+}
+
+function setView(v) {
+  view = v;
+  try { localStorage.setItem("rx-view", v); } catch (e) {}
+  document.querySelectorAll(".seg button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.v === v)));
+  renderCards();
+}
+document.querySelectorAll(".seg button").forEach((b) => b.addEventListener("click", () => setView(b.dataset.v)));
+
+/* Commit graph: base, nine 100% commits, tag, nine step-downs, tag. */
+const NS = "http://www.w3.org/2000/svg";
+function el(name, attrs, text) {
+  const e = document.createElementNS(NS, name);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (text != null) e.textContent = text;
+  return e;
+}
+function drawGraph(selected) {
+  const svg = document.getElementById("graph");
+  svg.innerHTML = "";
+  const css = getComputedStyle(document.documentElement);
+  const full = css.getPropertyValue("--full").trim(), part = css.getPropertyValue("--part").trim();
+  const dim = css.getPropertyValue("--dim").trim(), line = css.getPropertyValue("--line").trim();
+  const y = 100, x0 = 40, step = 42;
+  const upX = (i) => x0 + 70 + i * step;            // 100% commits
+  const tagX = upX(8) + 52;
+  const downX = (i) => tagX + 52 + i * step;        // step-downs, F9 first
+  svg.appendChild(el("line", { x1: x0, y1: y, x2: downX(8) + 40, y2: y, stroke: line, "stroke-width": 3 }));
+  svg.appendChild(el("circle", { cx: x0, cy: y, r: 7, fill: dim }));
+  svg.appendChild(el("text", { x: x0, y: y + 30, "text-anchor": "middle", class: "glabel" }, "base"));
+  svg.appendChild(el("text", { x: x0, y: y + 44, "text-anchor": "middle", class: "glabel" }, "e7dda2c"));
+  svg.appendChild(el("text", { x: upX(4), y: 28, "text-anchor": "middle", class: "gtag", fill: full }, "takehome/optimal: one commit per feature"));
+  svg.appendChild(el("text", { x: downX(4), y: 28, "text-anchor": "middle", class: "gtag", fill: part }, "takehome/80: one revert per feature"));
+  // tags
+  [[tagX, "optimal-100", full], [downX(8) + 40, "takehome-80", part]].forEach(([x, t, c]) => {
+    svg.appendChild(el("rect", { x: x - 44, y: y - 13, width: 88, height: 26, rx: 13, fill: "none", stroke: c, "stroke-width": 2 }));
+    svg.appendChild(el("text", { x, y: y + 4, "text-anchor": "middle", class: "gtag", fill: c }, t));
+  });
+  FEATURES.forEach((f, i) => {
+    const ux = upX(i), dx = downX(8 - i);
+    const on = !selected || selected === f.id;
+    if (selected === f.id) {
+      const mid = (ux + dx) / 2;
+      svg.appendChild(el("path", { d: `M${ux},${y + 12} C${ux},${y + 95} ${dx},${y + 95} ${dx},${y + 12}`, fill: "none", stroke: dim, "stroke-dasharray": "5 5", "stroke-width": 1.5 }));
+      svg.appendChild(el("text", { x: mid, y: y + 92, "text-anchor": "middle", class: "glabel" }, "reverts"));
+    }
+    [[ux, full, f.opt, "100%"], [dx, part, f.down, "80%"]].forEach(([x, c, sha, which]) => {
+      const g = el("g", { class: "gnode" + (on ? "" : " dim"), tabindex: 0, role: "button", "aria-label": `${f.n} ${f.name}, ${which} commit ${sha}` });
+      g.appendChild(el("circle", { cx: x, cy: y, r: selected === f.id ? 11 : 8, fill: c }));
+      g.appendChild(el("text", { x, y: y - 20, "text-anchor": "middle", class: "glabel" }, f.n));
+      const pick = () => select(f.id);
+      g.addEventListener("click", pick);
+      g.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(); } });
+      svg.appendChild(g);
+    });
+  });
+}
+function select(id) {
+  const f = FEATURES.find((x) => x.id === id);
+  drawGraph(id);
+  document.getElementById("graph-detail").innerHTML = `
+    <p><b>${f.n} · ${f.name}.</b> The 100% change is <code>${f.opt}</code> on <code>takehome/optimal</code>. The step-down <code>${f.down}</code> on <code>takehome/80</code> reverts it. Reverting the step-down restores it, with ${f.tests} test${f.tests === 1 ? "" : "s"} coming back.</p>
+    ${cmdBlock(`git revert --no-edit ${f.down}`)}
+    ${cmdBlock(`git show ${f.opt}`)}`;
+  const card = document.getElementById(id);
+  card.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "nearest" });
+  card.classList.add("flash"); setTimeout(() => card.classList.remove("flash"), 1200);
+}
+
+function renderProbe() {
+  document.querySelector("#probe tbody").innerHTML = PROBE.map(([k, f, a, b]) =>
+    `<tr><td>${k}</td><td class="mono">${f}</td><td class="r p80">${a}</td><td class="r p100"><b>${b}</b></td></tr>`).join("");
+}
+
+document.addEventListener("click", async (e) => {
+  const btn = e.target.closest(".copy");
+  if (!btn) return;
+  const text = btn.parentElement.querySelector("pre").textContent;
+  try { await navigator.clipboard.writeText(text); btn.textContent = "Copied"; }
+  catch (err) { btn.textContent = "Select and copy"; }
+  setTimeout(() => (btn.textContent = "Copy"), 1500);
+});
+
+const LAT = { labels: ["Scope + rank", "Pharmacy pairing", "Whole fire"], v80: [13.76, 26.11, 43.77], v100: [1.10, 2.58, 6.01] };
+const SOLO = { labels: ["80% baseline", "F1 data index", "F2 ranking", "F3 pairing", "All nine (other run)"], vals: [31.8, 26.0, 23.9, 20.2, null] };
+SOLO.labels.pop(); SOLO.vals.pop();
+let charts = [];
+function drawCharts() {
+  charts.forEach((c) => c.destroy()); charts = [];
+  if (typeof Chart === "undefined") {
+    document.getElementById("f-latency").textContent = LAT.labels.map((l, i) => `${l}: ${LAT.v80[i]} → ${LAT.v100[i]} ms`).join("\n");
+    document.getElementById("f-solo").textContent = SOLO.labels.map((l, i) => `${l}: ${SOLO.vals[i]} ms`).join("\n");
+    return;
+  }
+  const css = getComputedStyle(document.documentElement);
+  const c = (n) => css.getPropertyValue(n).trim();
+  Chart.defaults.color = c("--dim");
+  Chart.defaults.font.family = "IBM Plex Sans, system-ui, sans-serif";
+  const grid = { color: c("--line") };
+  charts.push(new Chart(document.getElementById("c-latency"), {
+    type: "bar",
+    data: { labels: LAT.labels, datasets: [
+      { label: "80%", data: LAT.v80, backgroundColor: c("--part"), borderRadius: 4 },
+      { label: "100%", data: LAT.v100, backgroundColor: c("--full"), borderRadius: 4 } ] },
+    options: { maintainAspectRatio: false, layout: { padding: { left: 4 } },
+      scales: { y: { beginAtZero: true, grid, title: { display: true, text: "ms (p50)" } }, x: { grid: { display: false } } },
+      plugins: { tooltip: { callbacks: { label: (ctx) => `${ctx.dataset.label}: ${ctx.parsed.y} ms` } } } }
+  }));
+  charts.push(new Chart(document.getElementById("c-solo"), {
+    type: "bar",
+    data: { labels: SOLO.labels, datasets: [{ label: "whole fire p50", data: SOLO.vals,
+      backgroundColor: SOLO.vals.map((v, i) => (i === 0 ? c("--part") : c("--full"))), borderRadius: 4 }] },
+    options: { indexAxis: "y", maintainAspectRatio: false, layout: { padding: { left: 4 } },
+      scales: { x: { beginAtZero: true, max: 35, grid, title: { display: true, text: "ms (p50)" } }, y: { grid: { display: false } } },
+      plugins: { legend: { display: false }, tooltip: { callbacks: { label: (ctx) => `${ctx.parsed.x} ms` } } } }
+  }));
+}
+
+setView(view);
+drawGraph(null);
+renderProbe();
+drawCharts();
+const mq = matchMedia("(prefers-color-scheme: dark)");
+mq.addEventListener && mq.addEventListener("change", () => { drawCharts(); drawGraph(null); });
+new MutationObserver(() => { drawCharts(); drawGraph(null); }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+</script>
+</body>
+</html>
