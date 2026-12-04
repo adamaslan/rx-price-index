@@ -8,61 +8,42 @@ import httpx
 from .runtime import APP_NAME, record_event
 
 
-GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.0-flash")
-MISTRAL_MODEL = os.getenv("MISTRAL_MODEL", "mistral-small-latest")
+OPENROUTER_MODEL = os.getenv("OPENROUTER_MODEL", "google/gemini-2.0-flash-001")
+OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 MAX_ATTEMPTS = int(os.getenv("AI_MAX_ATTEMPTS", "2"))
 logger = logging.getLogger(APP_NAME)
 
 
 def provider_status() -> dict[str, Any]:
     return {
-        "gemini_configured": bool(os.getenv("GEMINI_API_KEY")),
-        "mistral_configured": bool(os.getenv("MISTRAL_API_KEY")),
-        "gemini_model": GEMINI_MODEL,
-        "mistral_model": MISTRAL_MODEL,
+        "openrouter_configured": bool(os.getenv("OPENROUTER_API_KEY")),
+        "openrouter_model": OPENROUTER_MODEL,
         "max_attempts": MAX_ATTEMPTS,
     }
 
 
 def ai_configured() -> bool:
-    return bool(os.getenv("GEMINI_API_KEY") or os.getenv("MISTRAL_API_KEY"))
+    return bool(os.getenv("OPENROUTER_API_KEY"))
 
 
 async def generate_text(prompt: str, *, purpose: str) -> str:
     # Callers check ai_configured() first and use the stub model otherwise.
-    gemini_key = os.getenv("GEMINI_API_KEY")
-    mistral_key = os.getenv("MISTRAL_API_KEY")
-    if gemini_key:
-        try:
-            return await _with_retries(lambda: _gemini(prompt, gemini_key), "gemini")
-        except Exception as exc:
-            record_event("ai_provider_fallback", level="warning", provider="gemini", error=str(exc))
-            if not mistral_key:
-                raise
-    if mistral_key:
-        return await _with_retries(lambda: _mistral(prompt, mistral_key), "mistral")
-    raise RuntimeError(f"no AI provider configured for {purpose}")
+    api_key = os.getenv("OPENROUTER_API_KEY")
+    if not api_key:
+        raise RuntimeError(f"OPENROUTER_API_KEY is not set; no AI provider for {purpose}")
+    return await _with_retries(lambda: _openrouter(prompt, api_key), "openrouter")
 
 
-async def _gemini(prompt: str, api_key: str) -> str:
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent"
-    payload: dict[str, Any] = {"contents": [{"parts": [{"text": prompt}]}]}
+async def _openrouter(prompt: str, api_key: str) -> str:
+    payload = {"model": OPENROUTER_MODEL, "messages": [{"role": "user", "content": prompt}]}
+    headers = {"Authorization": f"Bearer {api_key}", "X-Title": APP_NAME}
     async with httpx.AsyncClient(timeout=45) as client:
-        response = await client.post(url, json=payload, headers={"x-goog-api-key": api_key})
+        response = await client.post(OPENROUTER_URL, json=payload, headers=headers)
         response.raise_for_status()
-        return response.json()["candidates"][0]["content"]["parts"][0]["text"]
-
-
-async def _mistral(prompt: str, api_key: str) -> str:
-    payload = {"model": MISTRAL_MODEL, "messages": [{"role": "user", "content": prompt}]}
-    async with httpx.AsyncClient(timeout=45) as client:
-        response = await client.post(
-            "https://api.mistral.ai/v1/chat/completions",
-            json=payload,
-            headers={"Authorization": f"Bearer {api_key}"},
-        )
-        response.raise_for_status()
-        return response.json()["choices"][0]["message"]["content"]
+        content = response.json()["choices"][0]["message"]["content"]
+        if not content:
+            raise RuntimeError("OpenRouter returned an empty completion")
+        return content
 
 
 async def _with_retries(call, provider: str):
