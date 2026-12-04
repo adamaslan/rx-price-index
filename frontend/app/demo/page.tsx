@@ -1,0 +1,183 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { demoApi, OPENROUTER_FREE_MODEL } from "../demo";
+
+const DEMO = process.env.NEXT_PUBLIC_DEMO === "1"; // static Pages build: no backend, sample data in the browser
+const API_BASE = process.env.NEXT_PUBLIC_API_BASE ?? "http://localhost:8104";
+// These match the sample rows in backend/app/data/places.json.
+const ITEMS = ["primary care visit", "urgent care visit", "chest x-ray", "atorvastatin 20 mg"];
+const PLANS = ["Sample Plan A", "Sample Plan B", "Sample Plan C"];
+
+type Step = { action: string; ok: boolean; detail: string };
+type Place = { name: string; kind: string; price: number; miles: number; accepts: string[] };
+type Pair = { place: string; pharmacy: string; shared_plans: string[]; drug_price: number; miles: number };
+type Result = { run_id: string; fired: boolean; steps: Step[]; top: Place[]; pairs: Pair[]; summary: string };
+type Run = { id: string; status: string; summary: string; created_at: string };
+
+// Every call times out, and a non-2xx reply surfaces the server's own reason.
+async function api<T>(path: string, init?: RequestInit): Promise<T> {
+  if (DEMO) return (await demoApi(path, init)) as T;
+  const response = await fetch(`${API_BASE}${path}`, { ...init, signal: AbortSignal.timeout(30000) });
+  const body = await response.json().catch(() => null);
+  if (!response.ok) {
+    const detail = body?.detail;
+    const reason = Array.isArray(detail) ? detail.map((d: { loc?: unknown[]; msg?: string }) => `${d.loc?.at(-1) ?? "input"}: ${d.msg}`).join("; ") : detail;
+    throw new Error(reason || `Request failed (${response.status})`);
+  }
+  return body as T;
+}
+
+export default function Home() {
+  const [item, setItem] = useState(ITEMS[0]);
+  const [insurance, setInsurance] = useState("");
+  const [maxPrice, setMaxPrice] = useState(150);
+  const [radius, setRadius] = useState(10);
+  const [result, setResult] = useState<Result | null>(null);
+  const [runs, setRuns] = useState<Run[]>([]);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [ai, setAi] = useState<"ok" | "timeout" | "off" | "live">("ok"); // demo only: how the AI call behaves
+  const [orKey, setOrKey] = useState(""); // demo only: visitor's own free OpenRouter key, kept in this browser only
+
+  async function loadRuns() {
+    try {
+      setRuns((await api<{ runs: Run[] }>("/api/runs")).runs ?? []);
+    } catch {
+      setRuns([]);
+    }
+  }
+
+  useEffect(() => { loadRuns(); setOrKey(localStorage.getItem("openrouter_key") ?? ""); }, []);
+  useEffect(() => { if (orKey) localStorage.setItem("openrouter_key", orKey); else localStorage.removeItem("openrouter_key"); }, [orKey]);
+
+  async function createAndFire() {
+    if (busy) return;
+    if (!Number.isFinite(maxPrice) || maxPrice < 0) return setError("Max price must be zero or more.");
+    if (!Number.isFinite(radius) || radius <= 0) return setError("Radius must be more than zero.");
+    setError("");
+    setBusy(true);
+    try {
+      const wf = await api<{ id: string }>("/api/workflows", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ item, insurance, max_price: maxPrice, radius_miles: radius, ...(DEMO ? { ai, ...(ai === "live" ? { openrouter_key: orKey } : {}) } : {}) }),
+      });
+      setResult(await api<Result>(`/api/workflows/${wf.id}/fire`, { method: "POST" }));
+      loadRuns();
+    } catch (e) {
+      setError(e instanceof TypeError || (e instanceof DOMException && e.name === "TimeoutError")
+        ? "Backend unavailable. Start it on port 8104."
+        : e instanceof Error ? e.message : "Something went wrong.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const field = "rounded-md border border-line bg-surface-2 px-3 py-2 text-sm text-ink placeholder:text-dim focus:border-neon-blue";
+  const card = "rounded-lg border border-line bg-surface p-5";
+
+  return (
+    <main className="min-h-screen px-6 py-10">
+      <section className="mx-auto max-w-4xl">
+        <p className="text-xs font-semibold uppercase tracking-widest text-neon-blue">{DEMO ? "Static demo · runs in your browser · sample data only" : "Sample data only"}</p>
+        <h1 className="mt-2 text-4xl font-black tracking-tight text-ink [text-shadow:var(--glow-blue)]">Care Price Index</h1>
+        <p className="mt-2 text-dim">
+          Find {item} at or under ${maxPrice} within {radius} miles{insurance ? `, taking ${insurance}` : ""}.
+        </p>
+
+        <div className={`mt-6 grid gap-3 md:grid-cols-5 ${card}`}>
+          <select aria-label="What you need" className={field} value={item} onChange={(e) => setItem(e.target.value)}>
+            {ITEMS.map((i) => <option key={i}>{i}</option>)}
+          </select>
+          <select aria-label="Insurance plan" className={field} value={insurance} onChange={(e) => setInsurance(e.target.value)}>
+            <option value="">Any plan or cash</option>
+            {PLANS.map((p) => <option key={p}>{p}</option>)}
+          </select>
+          <input aria-label="Max price" type="number" min={0} className={field} value={maxPrice} onChange={(e) => setMaxPrice(Number(e.target.value))} />
+          <input aria-label="Radius in miles" type="number" min={1} className={field} value={radius} onChange={(e) => setRadius(Number(e.target.value))} />
+          <button
+            onClick={createAndFire}
+            disabled={busy}
+            className="rounded-md border border-neon-blue bg-neon-blue/10 px-5 py-2 text-sm font-bold text-neon-blue transition hover:bg-neon-blue/20 hover:shadow-glow-blue disabled:opacity-60 disabled:hover:shadow-none"
+          >
+            {busy ? "Running…" : "Save and run"}
+          </button>
+        </div>
+        {DEMO && (
+          <label className="mt-3 flex items-center gap-2 text-xs text-dim">
+            Mock AI summary
+            <select aria-label="Mock AI mode" className={field} value={ai} onChange={(e) => setAi(e.target.value as typeof ai)}>
+              <option value="ok">works (about 1 s)</option>
+              <option value="timeout">times out, falls back to plain text</option>
+              <option value="off">off</option>
+              <option value="live">real call, my OpenRouter key (free model)</option>
+            </select>
+          </label>
+        )}
+        {DEMO && ai === "live" && (
+          <div className="mt-2 grid gap-1 text-xs text-dim">
+            <input
+              aria-label="OpenRouter API key"
+              type="password"
+              autoComplete="off"
+              placeholder="Paste your own OpenRouter key (sk-or-...)"
+              className={field}
+              value={orKey}
+              onChange={(e) => setOrKey(e.target.value.trim())}
+            />
+            <span>
+              Your key stays in this browser (localStorage) and goes only to openrouter.ai. Free model only: {OPENROUTER_FREE_MODEL}. Without a key, or if the call fails, the plain summary is used. Clear the box to forget the key.
+            </span>
+          </div>
+        )}
+        {error && <p role="alert" className="mt-3 text-sm font-semibold text-neon-red">{error}</p>}
+
+        {result && (
+          <div className={`mt-6 ${card}`}>
+            <p className={`text-sm font-bold ${result.fired ? "text-neon-blue" : "text-neon-yellow"}`}>
+              {result.fired ? "Trigger met" : "Trigger not met. No actions ran."}
+            </p>
+            <ol className="mt-2 grid gap-1 font-mono text-xs text-dim">
+              {result.steps.map((s, i) => (
+                <li key={i}>
+                  <span className={s.ok ? "text-neon-blue" : "text-neon-red"}>{s.ok ? "ok" : "failed"}</span> · {s.action} · {s.detail}
+                </li>
+              ))}
+            </ol>
+            <ul className="mt-4 grid gap-2">
+              {result.top.map((p, i) => (
+                <li key={i} className="flex justify-between gap-3 rounded-md border border-line bg-surface-2 p-3 text-sm">
+                  <span>{p.name} · {p.kind.replace("_", " ")} · {p.miles} mi · <span className="text-dim">takes {p.accepts.join(", ") || "cash only"}</span></span>
+                  <b className="text-neon-blue">${p.price.toFixed(2)}</b>
+                </li>
+              ))}
+            </ul>
+            {result.pairs.length > 0 && (
+              <>
+                <h2 className="mt-4 text-sm font-black text-neon-yellow">Pharmacy on a shared plan</h2>
+                <ul className="mt-2 grid gap-2">
+                  {result.pairs.map((p, i) => (
+                    <li key={i} className="rounded-md border border-line bg-surface-2 p-3 text-sm">
+                      {p.place} → {p.pharmacy} · <span className="text-dim">{p.shared_plans.join(", ")}</span> · <b className="text-neon-blue">${p.drug_price.toFixed(2)}</b> · {p.miles} mi
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+            <p className="mt-4 text-sm text-dim">{result.summary}</p>
+          </div>
+        )}
+
+        <h2 className="mt-8 text-lg font-black">Run history</h2>
+        <ul className="mt-2 grid gap-2 text-sm">
+          {runs.map((r) => (
+            <li key={r.id} className="rounded-md border border-line bg-surface p-3">
+              <span className={r.status === "failed" ? "text-neon-red" : "text-neon-blue"}>{r.status}</span> · {r.summary} · <span className="text-dim">{r.created_at}</span>
+            </li>
+          ))}
+        </ul>
+      </section>
+    </main>
+  );
+}
