@@ -1,11 +1,117 @@
-node_modules
-.next
-.run
-__pycache__
-.pytest_cache
+# ---------------------------------------------------------------
+# Root .gitignore — applies to the whole repo (backend + frontend)
+# Subdirectory .gitignore files add stack-specific rules on top.
+# ---------------------------------------------------------------
+
+# ---- Secrets & local environment -------------------------------
+# Real env files hold keys; only the committed templates are allowed.
 .env
 .env.*
 !.env.example
+!.env.*.example
+*.local
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+*.jks
+secrets.json
+secrets.yml
+secrets.yaml
+credentials.json
+
+# ---- Python (backend) ------------------------------------------
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.venv/
+venv/
+env/
+ENV/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.tox/
+.nox/
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+*.egg-info/
+.eggs/
+build/
+dist/
+pip-wheel-metadata/
+*.log
+
+# ---- Node / JavaScript (frontend) ------------------------------
+node_modules/
+.npm/
+.yarn/*
+!.yarn/patches/
+!.yarn/releases/
+!.yarn/plugins/
+!.yarn/sdks/
+!.yarn/versions/
+.pnp
+.pnp.*
+.pnpm-store/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+.eslintcache
 *.tsbuildinfo
 next-env.d.ts
+
+# ---- Next.js / build output ------------------------------------
+.next/
+out/
+.vercel
+.turbo
+.run
+
+# ---- Test & coverage artifacts ---------------------------------
+coverage/
+playwright-report/
+test-results/
+blob-report/
+playwright/.cache/
+
+# ---- Editors & IDEs --------------------------------------------
+.idea/
+*.swp
+*.swo
+*~
+.vscode/*
+!.vscode/tasks.json
+!.vscode/extensions.json
+!.vscode/settings.json
+!.vscode/launch.json
+
+# ---- Claude Code local state -----------------------------------
+.claude/settings.local.json
+.claude/worktrees/
+.claude/projects/
+
+# ---- OS junk ----------------------------------------------------
 .DS_Store
+.AppleDouble
+.LSOverride
+._*
+.Spotlight-V100
+.Trashes
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+
+# ---- Logs & temp -----------------------------------------------
+logs/
+tmp/
+temp/
+*.tmp
+*.bak

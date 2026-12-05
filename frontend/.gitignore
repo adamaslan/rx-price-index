@@ -1,5 +1,48 @@
-node_modules
-.next
+# ---------------------------------------------------------------
+# frontend/.gitignore — Next.js app (static export + dev server)
+# Repo-wide rules live in ../.gitignore; these are the Next-specific ones.
+# ---------------------------------------------------------------
+
+# Dependencies
+node_modules/
+.pnp
+.pnp.*
+.yarn/*
+!.yarn/patches/
+!.yarn/releases/
+!.yarn/plugins/
+!.yarn/sdks/
+!.yarn/versions/
+.npm/
+
+# Next.js build output and generated types
+.next/
+out/
+build/
 next-env.d.ts
-tsconfig.tsbuildinfo
-out
+*.tsbuildinfo
+
+# Environment files — keep only templates
+.env
+.env.*
+!.env.example
+!.env.*.example
+.env*.local
+
+# Deploy / tooling caches
+.vercel
+.turbo
+.eslintcache
+coverage/
+playwright-report/
+test-results/
+
+# Logs
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# OS junk
+.DS_Store
+Thumbs.db

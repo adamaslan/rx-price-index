@@ -1,0 +1,594 @@
+<title>Rx Price Index: Code Breakdown</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* Layout: one column of prose-width sections, a wide SVG flow diagram, a card grid, and a simulator. */
+:root {
+  --bg: #f6f7f9; --surface: #ffffff; --line: #dde2ea; --ink: #141a24; --dim: #5b6676;
+  --accent: #0f7f73; --warn: #b26a00; --idle: #8a94a3; --future: #6d4fd6; --bad: #b42318;
+  --font-display: "Space Grotesk", "Helvetica Neue", Arial, sans-serif;
+  --font-body: "Inter", "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0c1016; --surface: #131923; --line: #26303f; --ink: #e6ebf3; --dim: #97a3b6;
+    --accent: #3fd1c0; --warn: #f2b45a; --idle: #6b7689; --future: #b59cff; --bad: #ff8a80;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0c1016; --surface: #131923; --line: #26303f; --ink: #e6ebf3; --dim: #97a3b6;
+  --accent: #3fd1c0; --warn: #f2b45a; --idle: #6b7689; --future: #b59cff; --bad: #ff8a80;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--bg); color: var(--ink);
+  font: 15px/1.6 var(--font-body);
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 0 48px;
+}
+.wrap { max-width: 1080px; margin: 0 auto; min-width: 0; }
+header.hero { padding: 48px 0 28px; border-bottom: 1px solid var(--line); }
+.eyebrow { font: 600 12px/1.2 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+h1 { font: 700 clamp(30px, 5vw, 46px)/1.08 var(--font-display); margin: 10px 0 12px; text-wrap: balance; }
+h2 { font: 700 24px/1.2 var(--font-display); margin: 0 0 10px; text-wrap: balance; }
+h3 { font: 600 16px/1.3 var(--font-display); margin: 0 0 6px; }
+p.lede { color: var(--dim); max-width: 68ch; margin: 0; font-size: 16px; }
+section { padding: 36px 0; border-bottom: 1px solid var(--line); }
+section:last-of-type { border-bottom: none; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-top: 22px; }
+.tile { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; min-width: 0; }
+.tile b { display: block; font: 700 26px/1.1 var(--font-display); }
+.tile span { color: var(--dim); font-size: 13px; }
+.note { color: var(--dim); font-size: 13px; }
+.tag { display: inline-block; font: 600 11px/1 var(--font-mono); padding: 4px 6px; border-radius: 4px; border: 1px solid var(--line); color: var(--dim); vertical-align: middle; }
+code, .mono { font-family: var(--font-mono); font-size: 12.5px; }
+
+/* Toggle */
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; padding: 3px; background: var(--surface); }
+.seg button {
+  font: 600 13px/1 var(--font-body); color: var(--dim); background: none; border: 0; border-radius: 999px; padding: 8px 14px; cursor: pointer;
+}
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+.seg button:focus-visible, .node:focus-visible, button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* Diagram */
+.diagram-head { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--dim); }
+.legend i { display: inline-block; width: 26px; height: 0; border-top: 2px solid var(--ink); vertical-align: middle; margin-right: 6px; }
+.legend .idle { border-top-style: dotted; border-color: var(--idle); }
+.legend .warn { border-top-style: dashed; border-color: var(--warn); }
+.legend .new { border-top: 2px dashed var(--future); }
+.diagram-wrap { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 10px; }
+#flow { display: block; min-width: 820px; width: 100%; height: auto; }
+#flow .col-label { font: 600 11px var(--font-mono); letter-spacing: .08em; text-transform: uppercase; fill: var(--dim); }
+#flow .edge { fill: none; stroke: var(--ink); stroke-width: 1.8; opacity: .85; transition: opacity .2s, stroke .2s; }
+#flow .edge.idle { stroke: var(--idle); stroke-dasharray: 2 5; stroke-width: 1.6; }
+#flow .edge.warn { stroke: var(--warn); stroke-dasharray: 8 5; }
+#flow .edge.new { stroke: var(--future); stroke-dasharray: 10 6; animation: flow 1.2s linear infinite; }
+@keyframes flow { to { stroke-dashoffset: -32; } }
+#flow .elabel { font: 500 11px var(--font-mono); fill: var(--dim); paint-order: stroke; stroke: var(--surface); stroke-width: 4px; }
+#flow .node rect { fill: var(--bg); stroke: var(--line); stroke-width: 1.4; transition: opacity .2s; }
+#flow .node.sel rect { stroke: var(--accent); stroke-width: 2.4; }
+#flow .node.new rect { stroke: var(--future); stroke-dasharray: 6 4; }
+#flow .node.idle rect { stroke: var(--idle); stroke-dasharray: 2 4; }
+#flow .node text.t { font: 700 13px var(--font-display); fill: var(--ink); }
+#flow .node text.s { font: 500 10.5px var(--font-mono); fill: var(--dim); }
+#flow .node { cursor: pointer; }
+#flow.hovering .node, #flow.hovering .edge, #flow.hovering .elabel { opacity: .22; }
+#flow.hovering .node.hot, #flow.hovering .edge.hot, #flow.hovering .elabel.hot { opacity: 1; }
+.detail { margin-top: 14px; background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 8px; padding: 16px 18px; min-height: 96px; }
+.detail ul { margin: 6px 0 0; padding-left: 18px; color: var(--dim); }
+
+/* Cards */
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; margin-top: 18px; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; min-width: 0; }
+.card .file { font: 500 12px var(--font-mono); color: var(--accent); overflow-wrap: anywhere; }
+.card ul { margin: 8px 0 0; padding-left: 18px; color: var(--dim); font-size: 14px; }
+.card .meta { color: var(--dim); font-size: 12px; margin-top: 8px; }
+
+/* Chart */
+.chart-box { position: relative; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px; height: 420px; margin-top: 16px; }
+.chart-fallback { color: var(--dim); font: 13px var(--font-mono); white-space: pre; overflow-x: auto; }
+
+/* Table */
+.table-wrap { overflow-x: auto; margin-top: 14px; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; min-width: 520px; }
+th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font: 600 12px var(--font-mono); color: var(--dim); text-transform: uppercase; letter-spacing: .05em; }
+td.num { font-variant-numeric: tabular-nums; text-align: right; }
+
+/* Findings */
+.finding { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin-top: 12px; }
+.finding .sev { font: 600 11px var(--font-mono); text-transform: uppercase; letter-spacing: .06em; }
+.sev.high { color: var(--bad); } .sev.med { color: var(--warn); } .sev.low { color: var(--dim); }
+
+/* Simulator */
+.sim { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-top: 16px; align-items: end; }
+.sim label { display: grid; gap: 5px; font: 600 12px var(--font-mono); color: var(--dim); text-transform: uppercase; letter-spacing: .05em; min-width: 0; }
+.sim select, .sim input { font: 500 14px var(--font-body); color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; min-width: 0; width: 100%; }
+.btn { font: 700 14px var(--font-body); color: var(--accent); background: none; border: 1px solid var(--accent); border-radius: 6px; padding: 9px 16px; cursor: pointer; }
+.btn:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.steps { margin: 16px 0 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+.steps li { display: grid; grid-template-columns: 96px 1fr; gap: 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; opacity: .35; transition: opacity .3s; }
+.steps li.shown { opacity: 1; }
+.steps li .act { font: 600 12px var(--font-mono); color: var(--accent); }
+.steps li.fail .act { color: var(--bad); }
+.steps li .det { font-size: 14px; }
+pre.record { margin: 14px 0 0; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 12px; overflow-x: auto; font: 12px/1.5 var(--font-mono); color: var(--ink); max-height: 320px; }
+.example { color: var(--warn); font-weight: 600; }
+
+/* Order of work */
+ol.order { padding-left: 22px; margin: 14px 0 0; display: grid; gap: 10px; }
+ol.order li { color: var(--ink); }
+ol.order li span { color: var(--dim); }
+
+footer { padding-top: 24px; color: var(--dim); font-size: 13px; }
+footer h3 { color: var(--ink); }
+footer ul { padding-left: 18px; margin: 6px 0 0; }
+
+/* Reveal: visible at rest; reduced motion stops the dash animation. */
+@media (prefers-reduced-motion: reduce) {
+  #flow .edge.new { animation: none; }
+  .steps li { transition: none; }
+}
+@media (max-width: 560px) {
+  .sim { grid-template-columns: 1fr 1fr; }
+}
+</style>
+
+<header class="hero">
+  <div class="wrap">
+    <p class="eyebrow">Source: rx-price-index · branch feat/ai-intake-stub (PR #2 head a69059f) · main 71bccc9 · read 2026-12-02</p>
+    <h1>Rx Price Index: how the code fits together</h1>
+    <p class="lede">
+      A FastAPI backend ranks sample clinics and pharmacies by price plus distance, then pairs each with a pharmacy on a shared plan.
+      A Next.js page drives it. The same engine also ships as an in-browser copy for GitHub Pages. This page walks every file,
+      shows the request path, and lists what the read turned up. All places, prices and plans are invented sample data.
+    </p>
+    <div class="tiles">
+      <div class="tile"><b>15</b><span>sample place rows in places.json</span></div>
+      <div class="tile"><b>18</b><span>backend tests, all passing (mamba base)</span></div>
+      <div class="tile"><b>8</b><span>backend modules, 780 lines</span></div>
+      <div class="tile"><b>1</b><span>open PR (#2). PR #1 merged today</span></div>
+    </div>
+  </div>
+</header>
+
+<div class="wrap">
+
+<section id="flow-sec">
+  <h2>Request flow</h2>
+  <p class="lede">Left to right is the direction a request travels. Toggle between what runs on <b>main</b> now and what <b>PR #2</b> adds. Hover a box to trace its links. Select one to read about it in the panel below.</p>
+  <div class="diagram-head" style="margin-top:18px">
+    <div class="seg" role="group" aria-label="Diagram state">
+      <button type="button" id="mode-today" aria-pressed="true">Today (main)</button>
+      <button type="button" id="mode-future" aria-pressed="false">With PR #2</button>
+    </div>
+    <div class="legend" aria-hidden="true">
+      <span><i></i>runs</span>
+      <span><i class="idle"></i>not wired / no key</span>
+      <span><i class="warn"></i>scheduled, no output</span>
+      <span><i class="new"></i>new in PR #2</span>
+    </div>
+  </div>
+  <div class="diagram-wrap"><svg id="flow" viewBox="0 0 1000 560" role="img" aria-label="Request flow diagram"></svg></div>
+  <div class="detail" id="detail" aria-live="polite"><h3>Select a box</h3><p class="note">Each box shows its file, its job, and what happens to it on the next request.</p></div>
+</section>
+
+<section>
+  <h2>Modules, one card each</h2>
+  <p class="lede">Line counts come from the PR #2 head. The chart below shows the same numbers.</p>
+  <div class="grid">
+    <div class="card"><h3>main.py</h3><div class="file">backend/app/main.py · 156 lines</div>
+      <ul><li>Builds the FastAPI app, CORS, and a request-id middleware that logs every call</li><li>Workflow CRUD: POST/GET /api/workflows (in-memory, capped at 1000)</li><li>POST /api/workflows/intake: free text to fields, nothing saved</li><li>POST /api/workflows/{id}/fire: runs the engine and records a run</li><li>GET /api/places, /api/runs, /health, /ready, /debug</li></ul></div>
+    <div class="card"><h3>engine.py</h3><div class="file">backend/app/engine.py · 168 lines</div>
+      <ul><li>load_places(): reads places.json, skips bad rows, re-reads on mtime change</li><li>rank(): drops prices over the limit and places outside the radius; score = price + $0.40 × miles</li><li>match_pharmacy(): pairs a place with the cheapest pharmacy that shares a plan</li><li>ai_summary(): 20 s cap, falls back to plain text on error, timeout or blank reply</li><li>run_workflow(): trigger → rank → match_pharmacy → summarize → notify</li></ul></div>
+    <div class="card"><h3>models.py</h3><div class="file">backend/app/models.py · 79 lines</div>
+      <ul><li>Workflow: item, kind, insurance, fill_drug, max_price, lat/lon, radius, actions</li><li>Validators: action order (rank before match_pharmacy), no repeats, input trimming</li><li>Place, RankedPlace (adds miles, score), Pair, RunResult</li></ul></div>
+    <div class="card"><h3>intake.py</h3><div class="file">backend/app/intake.py · 66 lines <span class="tag">PR #2</span></div>
+      <ul><li>build_prompt(): asks the model for one JSON object with five fields</li><li>parse_ai_reply(): strips code fences, validates against Workflow</li><li>parse_request(): AI when a key is set; any failure or invalid reply falls back to the stub</li></ul></div>
+    <div class="card"><h3>stub_model.py</h3><div class="file">backend/app/stub_model.py · 59 lines <span class="tag">PR #2</span></div>
+      <ul><li>summary_stub(): three deterministic sentences, labelled as stub output</li><li>intake_stub(): keyword and regex match for item, kind, plan, price, radius</li><li>No network call; output repeats, so tests and the demo are stable</li></ul></div>
+    <div class="card"><h3>ai_providers.py</h3><div class="file">backend/app/ai_providers.py · 81 lines</div>
+      <ul><li>Gemini first, then Mistral if Gemini fails; each gets 2 attempts</li><li>httpx timeout 45 s per call; the engine and intake each add their own cap</li><li>ai_configured() is the only switch callers check</li></ul></div>
+    <div class="card"><h3>runtime.py</h3><div class="file">backend/app/runtime.py · 92 lines</div>
+      <ul><li>RUNS dict for run records; EVENTS ring buffer of 200</li><li>record_event() writes one structured log line per event</li><li>debug_snapshot() backs /debug</li></ul></div>
+    <div class="card"><h3>logging_config.py</h3><div class="file">backend/app/logging_config.py · 51 lines</div>
+      <ul><li>JSON formatter to stdout; LOG_LEVEL env var sets the level</li><li>Copies a fixed list of extra fields into each line (run_id, request_id, provider, …)</li></ul></div>
+    <div class="card"><h3>places.json</h3><div class="file">backend/app/data/places.json · 15 rows</div>
+      <ul><li>5 pharmacies, 5 doctors, 3 urgent care, 2 hospital rows</li><li>Plans are "Sample Plan A/B/C"; prices and coordinates invented</li><li>frontend/app/places.json is a copy for the static demo</li></ul></div>
+    <div class="card"><h3>page.tsx</h3><div class="file">frontend/app/page.tsx · 192 lines</div>
+      <ul><li>One page: intake box, form, Save and run, result steps, run history</li><li>DEMO flag switches calls to demo.ts; otherwise fetch to NEXT_PUBLIC_API_BASE</li><li>Demo-only "Mock AI summary" selector (PR #1, merged)</li></ul></div>
+    <div class="card"><h3>demo.ts</h3><div class="file">frontend/app/demo.ts · 117 lines (+ mock AI, PR #1)</div>
+      <ul><li>Browser port of rank, pharmacy pairing and the plain summary</li><li>Mock AI call with a 3 s cap in the demo; 20 s in the backend</li><li>State is in memory; a reload clears run history</li></ul></div>
+    <div class="card"><h3>Tests</h3><div class="file">backend/tests · 226 lines</div>
+      <ul><li>test_ops_health_api_contract.py: 11 tests, engine and API contract</li><li>test_ai_intake.py: 7 tests, stub, intake, AI reply validation</li></ul></div>
+    <div class="card"><h3>Deploy and config</h3><div class="file">.github/workflows/pages.yml · compose.yaml · Dockerfiles · devcontainer</div>
+      <ul><li>Pages: push to main builds the static demo (NEXT_PUBLIC_DEMO=1) and deploys</li><li>compose: backend 8104→8080, frontend 3104→3000</li><li>codespace-start.sh runs both dev servers for a private Codespace</li></ul></div>
+  </div>
+  <div class="chart-box" id="chart-box">
+    <canvas id="loc-chart" aria-label="Lines of code per file"></canvas>
+    <div class="chart-fallback" id="chart-fallback" hidden></div>
+  </div>
+  <p class="note">Chart.js 4.4.1 from cdnjs. If it fails to load, the same numbers print as text.</p>
+</section>
+
+<section>
+  <h2>Try the rules</h2>
+  <p class="lede">The simulator runs the same steps as <span class="mono">run_workflow</span> on the 15 sample rows, using the same distance formula and score. Inputs are the form's own fields. Output is an <span class="example">Example</span> record in the RunResult shape, not a real run.</p>
+  <div class="sim">
+    <label>Item <select id="s-item"></select></label>
+    <label>Plan <select id="s-plan"></select></label>
+    <label>Max price ($) <input id="s-max" type="number" min="0" value="150"></label>
+    <label>Radius (mi) <input id="s-rad" type="number" min="0.1" step="0.1" value="10"></label>
+    <button class="btn" id="s-go" type="button">Step through</button>
+  </div>
+  <ol class="steps" id="s-steps" aria-live="polite"></ol>
+  <pre class="record" id="s-record" hidden></pre>
+</section>
+
+<section>
+  <h2>Coverage: what the tests cover</h2>
+  <p class="lede">18 tests pass on PR #2 under the mamba base env (fastapi 0.136). The pinned requirements.txt versions were not installed in this run.</p>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Area</th><th>Test</th><th>Covers</th></tr></thead>
+    <tbody>
+      <tr><td>Rank</td><td class="mono">test_rank_weighs_price_and_distance…</td><td>Score order, price limit, radius</td></tr>
+      <tr><td>Insurance</td><td class="mono">test_insurance_filter…</td><td>Plan filter drops non-accepting places</td></tr>
+      <tr><td>Pairing</td><td class="mono">test_pharmacy_pairing…</td><td>Shared-plan rule</td></tr>
+      <tr><td>Routes</td><td class="mono">test_places_route…, test_fire_runs…</td><td>Filters, full chain, run saved</td></tr>
+      <tr><td>Trigger</td><td class="mono">test_trigger_needs…</td><td>No run when nothing qualifies (status skipped)</td></tr>
+      <tr><td>Validation</td><td class="mono">test_bad_action_lists…, test_bad_inputs…</td><td>422s, not 500s; NaN rejected</td></tr>
+      <tr><td>Fallback</td><td class="mono">test_ai_failure_falls_back…</td><td>Timeout falls back to plain summary</td></tr>
+      <tr><td>Bad data</td><td class="mono">test_bad_price_data…</td><td>Bad rows skipped; broken file gives 503 and a failed run</td></tr>
+      <tr><td>Intake (PR #2)</td><td class="mono">test_stub_reads…, test_intake_…</td><td>Stub fields, validation, AI reply accepted or rejected</td></tr>
+      <tr><td>Summary (PR #2)</td><td class="mono">test_summary_without_a_key…</td><td>Stub text when no key is set</td></tr>
+    </tbody>
+  </table></div>
+  <p class="note" style="margin-top:12px">Not run: frontend tsc and build on PR #2 (passed in this read), live Gemini or Mistral calls (never run; tests stub the providers), the GitHub Pages deploy, the browser view, and the Docker images.</p>
+</section>
+
+<section>
+  <h2>What the read turned up</h2>
+  <p class="lede">Found by reading the code and running the tests. Each item names where to look. None is fixed in this page.</p>
+  <div class="finding"><span class="sev med">medium · intake</span>
+    <h3>"under 10 miles" sets the price limit to $10</h3>
+    <p class="note">In stub_model.py, PRICE_RE matches "under 10" before RADIUS_RE sets the radius. The intake test only checks for a 200, so it does not catch this.</p></div>
+  <div class="finding"><span class="sev med">medium · frontend</span>
+    <h3>Intake drops the kind</h3>
+    <p class="note">intake returns "kind", but page.tsx builds the create request from item, insurance, max_price and radius only. The page has no kind control, so "urgent care" from the text never reaches the saved workflow.</p></div>
+  <div class="finding"><span class="sev med">medium · security</span>
+    <h3>/debug is open and shows inputs</h3>
+    <p class="note">main.py exposes /debug without auth. debug_snapshot includes recent runs with input_preview, which holds the workflow payload.</p></div>
+  <div class="finding"><span class="sev low">low · memory</span>
+    <h3>RUNS grows without a cap</h3>
+    <p class="note">WORKFLOWS is capped at 1000 and EVENTS at 200. RUNS in runtime.py has no cap, so a long-lived process keeps every run.</p></div>
+  <div class="finding"><span class="sev low">low · config</span>
+    <h3>CORS default is "*" with credentials on</h3>
+    <p class="note">main.py sets allow_credentials=True. ALLOWED_ORIGINS defaults to "*". Set it explicitly in any deployed environment.</p></div>
+  <div class="finding"><span class="sev low">low · config</span>
+    <h3>compose reads .env.example as runtime env</h3>
+    <p class="note">compose.yaml sets env_file to backend/.env.example. The example file should be copied to a real env file, not used directly.</p></div>
+  <div class="finding"><span class="sev low">low · dead code</span>
+    <h3>Unused import in main.py</h3>
+    <p class="note">generate_text is imported but not used. intake and engine call it directly.</p></div>
+  <div class="finding"><span class="sev med">merge risk</span>
+    <h3>PR #2 conflicts with PR #1 on main</h3>
+    <p class="note">PR #1 is now on main. Test-merging main into the PR #2 branch conflicts in page.tsx. The PR must merge main in before it can merge. This was not pushed.</p></div>
+</section>
+
+<section>
+  <h2>Order of work</h2>
+  <ol class="order">
+    <li>Fix the intake radius and price mix-up in stub_model.py, and add a test for "under 10 miles". <span>Small, no contract change.</span></li>
+    <li>Send kind from page.tsx in the create request, or remove it from the intake note. <span>Needs a decision on whether the form should have a kind control.</span></li>
+    <li>Put /debug behind an auth check or a dev-only flag. <span>Sensitive surface: confirm first.</span></li>
+    <li>Cap RUNS like WORKFLOWS and EVENTS. <span>Small.</span></li>
+    <li>Set ALLOWED_ORIGINS in compose and the Codespace script; drop the "*" default. <span>Config change.</span></li>
+    <li>Merge main into PR #2, resolve page.tsx, rerun the 18 tests and the frontend build. <span>Blocked on a different-model reviewer per the cross-model rule.</span></li>
+  </ol>
+</section>
+
+<footer>
+  <h3>Sources</h3>
+  <ul>
+    <li>Branch feat/ai-intake-stub at a69059f (PR #2, open). main at 71bccc9 (PR #1 squash-merged).</li>
+    <li>Files read: all 32 tracked files on the PR #2 head, including every backend module and both test files.</li>
+    <li>Tests: pytest -q on backend/ under the mamba base env, 18 passed.</li>
+  </ul>
+  <h3 style="margin-top:14px">Not verified</h3>
+  <ul>
+    <li>Live AI calls (no keys used). Providers are stubbed in tests.</li>
+    <li>Frontend build on PR #2 in this read: tsc clean and demo build ran on the PR #1 branch and on PR #2 only for tsc.</li>
+    <li>The GitHub Pages deploy and the browser view.</li>
+    <li>Docker images and the Codespace script.</li>
+  </ul>
+</footer>
+
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script>
+(function () {
+  "use strict";
+
+  // ---- Data: sample rows copied from backend/app/data/places.json (invented) ----
+  const PLACES = [
+    { name: "Sample Pharmacy A", kind: "pharmacy", lat: 40.7130, lon: -74.0070, item: "atorvastatin 20 mg", price: 14.50, accepts: ["Sample Plan A", "Sample Plan B"] },
+    { name: "Sample Pharmacy B", kind: "pharmacy", lat: 40.7306, lon: -73.9866, item: "atorvastatin 20 mg", price: 9.80, accepts: ["Sample Plan A"] },
+    { name: "Sample Pharmacy C", kind: "pharmacy", lat: 40.7580, lon: -73.9855, item: "atorvastatin 20 mg", price: 6.25, accepts: ["Sample Plan B", "Sample Plan C"] },
+    { name: "Sample Pharmacy D", kind: "pharmacy", lat: 40.6782, lon: -73.9442, item: "atorvastatin 20 mg", price: 31.00, accepts: ["Sample Plan A", "Sample Plan B", "Sample Plan C"] },
+    { name: "Sample Pharmacy E", kind: "pharmacy", lat: 41.2000, lon: -73.5000, item: "atorvastatin 20 mg", price: 4.00, accepts: ["Sample Plan A"] },
+    { name: "Sample Family Clinic", kind: "doctor", lat: 40.7200, lon: -74.0000, item: "primary care visit", price: 95.00, accepts: ["Sample Plan A", "Sample Plan B"] },
+    { name: "Dr. Sample Rivera", kind: "doctor", lat: 40.7306, lon: -73.9866, item: "primary care visit", price: 120.00, accepts: ["Sample Plan B", "Sample Plan C"] },
+    { name: "Sample Health Center", kind: "doctor", lat: 40.7580, lon: -73.9855, item: "primary care visit", price: 60.00, accepts: ["Sample Plan C"] },
+    { name: "Sample Concierge MD", kind: "doctor", lat: 40.7150, lon: -74.0100, item: "primary care visit", price: 250.00, accepts: [] },
+    { name: "Sample Rural Clinic", kind: "doctor", lat: 41.2000, lon: -73.5000, item: "primary care visit", price: 50.00, accepts: ["Sample Plan A", "Sample Plan B", "Sample Plan C"] },
+    { name: "Sample Urgent Care North", kind: "urgent_care", lat: 40.7420, lon: -73.9900, item: "urgent care visit", price: 150.00, accepts: ["Sample Plan A", "Sample Plan B", "Sample Plan C"] },
+    { name: "Sample Urgent Care South", kind: "urgent_care", lat: 40.6900, lon: -74.0200, item: "urgent care visit", price: 125.00, accepts: ["Sample Plan B"] },
+    { name: "Sample Walk-in Express", kind: "urgent_care", lat: 40.7140, lon: -74.0050, item: "urgent care visit", price: 190.00, accepts: [] },
+    { name: "Sample General Hospital", kind: "hospital", lat: 40.7390, lon: -73.9800, item: "chest x-ray", price: 210.00, accepts: ["Sample Plan A", "Sample Plan B", "Sample Plan C"] },
+    { name: "Sample Community Hospital", kind: "hospital", lat: 40.6700, lon: -73.9500, item: "chest x-ray", price: 160.00, accepts: ["Sample Plan C"] }
+  ];
+  const ITEMS = ["primary care visit", "urgent care visit", "chest x-ray", "atorvastatin 20 mg"];
+  const PLANS = ["Sample Plan A", "Sample Plan B", "Sample Plan C"];
+  const HOME = { lat: 40.7128, lon: -74.0060 }; // Workflow defaults in models.py
+  const MILE_COST = 0.40;                       // engine.py
+  const DRUG = "atorvastatin 20 mg";
+
+  function miles(a, b) {
+    const r = (d) => (d * Math.PI) / 180;
+    const dp = r(b.lat - a.lat), dl = r(b.lon - a.lon);
+    const h = Math.sin(dp / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(dl / 2) ** 2;
+    return 2 * 3958.8 * Math.asin(Math.min(1, Math.sqrt(h)));
+  }
+  function rank(list, wf) {
+    return list
+      .filter((p) => p.price <= wf.maxPrice)
+      .map((p) => ({ ...p, d: miles(HOME, p) }))
+      .filter((p) => p.d <= wf.radius)
+      .map((p) => ({ ...p, miles: Math.round(p.d * 10) / 10, score: Math.round((p.price + MILE_COST * p.d) * 100) / 100 }))
+      .sort((a, b) => a.score - b.score || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  }
+  function inScope(wf) {
+    return PLACES.filter((p) => p.item === wf.item && (!wf.plan || p.accepts.includes(wf.plan)));
+  }
+
+  // ---- Diagram model ----
+  // status per mode: "run" | "idle" | "warn" | "new"; mode "today" = main, "future" = with PR #2
+  const NODES = [
+    { id: "web",   col: 0, row: 1, t: "Next.js page",     s: "frontend/app/page.tsx",   d: "The form and results page. In the normal build it fetches the backend at NEXT_PUBLIC_API_BASE. Intake box and Save and run are both here." },
+    { id: "demo",  col: 0, row: 3, t: "Pages demo",       s: "demo.ts, DEMO=1",         d: "The same page built as a static export. demo.ts does the engine's work in the browser. Nothing leaves the device." },
+    { id: "api",   col: 1, row: 1, t: "FastAPI app",      s: "backend/app/main.py",     d: "Routes, CORS, request-id middleware, and the in-memory workflow store. Every call is logged as JSON." },
+    { id: "eng",   col: 2, row: 0, t: "Workflow engine",  s: "backend/app/engine.py",   d: "Runs trigger, rank, match_pharmacy, summarize, notify in order. A failed step stops the chain and the run is marked failed." },
+    { id: "intk",  col: 2, row: 2, t: "Intake",           s: "backend/app/intake.py",   d: "Free text to workflow fields. AI when a key is set; the stub on no key, error, timeout or an invalid reply.", newIn: "PR #2" },
+    { id: "ai",    col: 2, row: 4, t: "AI providers",     s: "ai_providers.py",         d: "Gemini first, then Mistral. Two attempts each, 45 s httpx timeout. Only used when a key is set." },
+    { id: "data",  col: 3, row: 0, t: "places.json",      s: "15 sample rows",          d: "Invented sample places, prices and plans. Re-read only when the file's mtime or size changes." },
+    { id: "stub",  col: 3, row: 2, t: "Stub model",       s: "stub_model.py",           d: "Deterministic summary and keyword intake. No network. Output is labelled as stub output.", newIn: "PR #2" },
+    { id: "mem",   col: 3, row: 3, t: "In-memory state",  s: "WORKFLOWS · RUNS · EVENTS", d: "Lost on restart. WORKFLOWS capped at 1000, EVENTS at 200. RUNS has no cap (see findings)." },
+    { id: "logs",  col: 3, row: 1, t: "Logs and /debug",  s: "logging_config · runtime", d: "One JSON line per event on stdout. /debug returns counts, recent runs and events. It is open without auth." },
+    { id: "gem",   col: 3, row: 4, t: "OpenRouter", s: "external, optional",      d: "Called only with OPENROUTER_API_KEY set. Not called on this read: no keys were used." }
+  ];
+  // state: today / future. Each edge: from, to, label, today, future
+  const EDGES = [
+    { from: "web",  to: "api",  label: "/api/*",            today: "run",  future: "run" },
+    { from: "demo", to: "data", label: "copy of rows",      today: "idle", future: "idle" },
+    { from: "api",  to: "eng",  label: "fire",              today: "run",  future: "run" },
+    { from: "api",  to: "intk", label: "POST intake",       today: "idle", future: "new" },
+    { from: "api",  to: "mem",  label: "state",             today: "run",  future: "run" },
+    { from: "api",  to: "logs", label: "events",            today: "run",  future: "run" },
+    { from: "eng",  to: "data", label: "load_places",       today: "run",  future: "run" },
+    { from: "eng",  to: "ai",   label: "summary",           today: "warn", future: "run" },
+    { from: "intk", to: "stub", label: "fallback",          today: "idle", future: "new" },
+    { from: "intk", to: "ai",   label: "key set",           today: "idle", future: "new" },
+    { from: "ai",   to: "gem",  label: "API",               today: "idle", future: "idle" },
+    { from: "eng",  to: "stub", label: "no key",            today: "idle", future: "new" }
+  ];
+
+  const NS = "http://www.w3.org/2000/svg";
+  const W = 150, H = 62, COLX = [15, 285, 555, 825];
+  const nodeXY = (n) => ({ x: COLX[n.col], y: 30 + n.row * 100 });
+  const svg = document.getElementById("flow");
+  const detail = document.getElementById("detail");
+  let mode = "today", selected = null;
+
+  function el(tag, attrs, parent) {
+    const e = document.createElementNS(NS, tag);
+    for (const k in attrs) e.setAttribute(k, attrs[k]);
+    if (parent) parent.appendChild(e);
+    return e;
+  }
+  function edgePath(a, b) {
+    const A = nodeXY(a), B = nodeXY(b);
+    const x1 = A.x + W, y1 = A.y + H / 2, x2 = B.x, y2 = B.y + H / 2;
+    if (a.col === b.col) { // same column: curve out to the right and back
+      const cx = x1 + 50;
+      return { d: `M${x1},${y1} C${cx},${y1} ${cx},${y2} ${x2 + W},${y2}`, lx: x2 + W + 8, ly: y2 + (y2 > y1 ? -6 : 14), ax: "start" };
+    }
+    const mx = (x1 + x2) / 2;
+    return { d: `M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`, lx: x2 - 10, ly: y2 - 8, ax: "end" };
+  }
+
+  function drawDiagram() {
+    svg.innerHTML = "";
+    svg.classList.remove("hovering");
+    ["Clients", "API", "Engine and models", "Data and stores"].forEach((t, i) => {
+      const x = COLX[i];
+      const lab = el("text", { x: x, y: 18, class: "col-label" }, svg);
+      lab.textContent = t;
+    });
+    const byId = Object.fromEntries(NODES.map((n) => [n.id, n]));
+    const edgeEls = [];
+    EDGES.forEach((e) => {
+      const state = e[mode];
+      const p = edgePath(byId[e.from], byId[e.to]);
+      const path = el("path", { d: p.d, class: `edge ${state === "run" ? "" : state}`.trim(), "data-from": e.from, "data-to": e.to }, svg);
+      const lab = el("text", { x: p.lx, y: p.ly, "text-anchor": p.ax, class: "elabel", "data-from": e.from, "data-to": e.to }, svg);
+      lab.textContent = e.label;
+      edgeEls.push({ path, lab, from: e.from, to: e.to });
+    });
+    NODES.forEach((n) => {
+      const { x, y } = nodeXY(n);
+      const state = n.newIn && mode === "future" ? "new" : (n.newIn ? "idle" : "");
+      const g = el("g", { class: `node ${state} ${selected === n.id ? "sel" : ""}`.trim(), tabindex: "0", role: "button", "aria-label": `${n.t}: ${n.s}`, "data-id": n.id }, svg);
+      el("rect", { x: x, y: y, width: W, height: H, rx: 8 }, g);
+      const t = el("text", { x: x + 12, y: y + 26, class: "t" }, g); t.textContent = n.t;
+      const s = el("text", { x: x + 12, y: y + 46, class: "s" }, g); s.textContent = n.s.length > 24 ? n.s.slice(0, 23) + "…" : n.s;
+      g.addEventListener("mouseenter", () => highlight(n.id));
+      g.addEventListener("mouseleave", clearHighlight);
+      g.addEventListener("focus", () => highlight(n.id));
+      g.addEventListener("blur", clearHighlight);
+      const pick = () => { selected = n.id; showDetail(n); drawDiagram(); };
+      g.addEventListener("click", pick);
+      g.addEventListener("keydown", (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); pick(); } });
+    });
+    if (selected) showDetail(byId[selected]);
+    window.__edgeEls = edgeEls;
+  }
+
+  function highlight(id) {
+    svg.classList.add("hovering");
+    svg.querySelectorAll(".node").forEach((g) => g.classList.toggle("hot", g.dataset.id === id));
+    (window.__edgeEls || []).forEach((e) => {
+      const hot = e.from === id || e.to === id;
+      e.path.classList.toggle("hot", hot); e.lab.classList.toggle("hot", hot);
+    });
+  }
+  function clearHighlight() {
+    svg.classList.remove("hovering");
+    svg.querySelectorAll(".hot").forEach((x) => x.classList.remove("hot"));
+  }
+  function showDetail(n) {
+    const inbound = EDGES.filter((e) => e.to === n.id).map((e) => e.from);
+    const outbound = EDGES.filter((e) => e.from === n.id).map((e) => e.to);
+    const names = (ids) => ids.map((i) => NODES.find((x) => x.id === i).t).join(", ") || "none";
+    detail.innerHTML = "";
+    const h = document.createElement("h3"); h.textContent = `${n.t} · ${n.s}`;
+    const p = document.createElement("p"); p.textContent = n.d;
+    const ul = document.createElement("ul");
+    [`Receives from: ${names(inbound)}`, `Sends to: ${names(outbound)}`, mode === "future" && n.newIn ? `New in ${n.newIn}.` : ""]
+      .filter(Boolean).forEach((txt) => { const li = document.createElement("li"); li.textContent = txt; ul.appendChild(li); });
+    detail.append(h, p, ul);
+  }
+
+  function setMode(m) {
+    mode = m;
+    document.getElementById("mode-today").setAttribute("aria-pressed", String(m === "today"));
+    document.getElementById("mode-future").setAttribute("aria-pressed", String(m === "future"));
+    drawDiagram();
+  }
+  document.getElementById("mode-today").addEventListener("click", () => setMode("today"));
+  document.getElementById("mode-future").addEventListener("click", () => setMode("future"));
+  drawDiagram();
+
+  // ---- Chart ----
+  const FILES = [
+    ["engine.py", 168], ["main.py", 156], ["runtime.py", 92], ["ai_providers.py", 81], ["models.py", 79],
+    ["intake.py", 66], ["logging_config.py", 51], ["stub_model.py", 59], ["page.tsx", 192], ["demo.ts", 117],
+    ["test_ops_health_api_contract.py", 132], ["test_ai_intake.py", 94], ["globals.css", 64]
+  ];
+  const fallback = document.getElementById("chart-fallback");
+  function textFallback() {
+    fallback.hidden = false;
+    fallback.textContent = FILES.map(([f, n]) => `${f.padEnd(34)} ${String(n).padStart(4)} lines`).join("\n");
+    document.getElementById("loc-chart").hidden = true;
+  }
+  if (typeof Chart === "undefined") {
+    textFallback();
+  } else {
+    const css = getComputedStyle(document.documentElement);
+    const ink = css.getPropertyValue("--ink").trim() || "#141a24";
+    const dim = css.getPropertyValue("--dim").trim() || "#5b6676";
+    const line = css.getPropertyValue("--line").trim() || "#dde2ea";
+    const accent = css.getPropertyValue("--accent").trim() || "#0f7f73";
+    new Chart(document.getElementById("loc-chart"), {
+      type: "bar",
+      data: {
+        labels: FILES.map((f) => f[0]),
+        datasets: [{ label: "lines", data: FILES.map((f) => f[1]), backgroundColor: accent, borderRadius: 4 }]
+      },
+      options: {
+        indexAxis: "y",
+        maintainAspectRatio: false,
+        layout: { padding: { left: 8 } },
+        plugins: { legend: { display: false }, tooltip: { callbacks: { label: (c) => `${c.raw} lines` } } },
+        scales: {
+          x: { ticks: { color: dim }, grid: { color: line } },
+          y: { ticks: { color: ink, font: { family: "monospace" } }, grid: { display: false } }
+        }
+      }
+    });
+  }
+
+  // ---- Simulator ----
+  const selItem = document.getElementById("s-item"), selPlan = document.getElementById("s-plan");
+  ITEMS.forEach((i) => selItem.add(new Option(i, i)));
+  selPlan.add(new Option("any plan or cash", ""));
+  PLANS.forEach((p) => selPlan.add(new Option(p, p)));
+  const stepsEl = document.getElementById("s-steps"), recEl = document.getElementById("s-record");
+  let timers = [];
+  const reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  function simulate() {
+    const wf = {
+      item: selItem.value, plan: selPlan.value,
+      maxPrice: Number(document.getElementById("s-max").value),
+      radius: Number(document.getElementById("s-rad").value)
+    };
+    if (!(wf.maxPrice >= 0) || !(wf.radius > 0)) return { error: "Max price must be 0 or more and radius more than 0." };
+    const found = inScope(wf);
+    const ranked = rank(found, wf);
+    const fired = ranked.length > 0;
+    const steps = [{ action: "trigger", ok: true, detail: fired ? `a price is at or under $${wf.maxPrice.toFixed(2)}` : `no price at or under $${wf.maxPrice.toFixed(2)}` }];
+    if (!fired) return { steps, fired, top: [], pairs: [], summary: "", wf };
+    const top = ranked.slice(0, 3);
+    steps.push({ action: "rank", ok: true, detail: `${top.length} within ${wf.radius} mi` });
+    let pairs = [];
+    const pharmacies = PLACES.filter((p) => p.kind === "pharmacy" && p.item === DRUG);
+    for (const t of top) {
+      if (t.kind === "pharmacy") continue;
+      const shared = (ph) => t.accepts.filter((a) => ph.accepts.includes(a) && (!wf.plan || a === wf.plan));
+      const cands = pharmacies.filter((ph) => shared(ph).length > 0);
+      const best = rank(cands, { maxPrice: Infinity, radius: wf.radius })[0];
+      if (best) pairs.push({ place: t.name, pharmacy: best.name, shared_plans: shared(best), drug_price: best.price, miles: best.miles });
+    }
+    steps.push({ action: "match_pharmacy", ok: true, detail: `${pairs.length} paired with a pharmacy on a shared plan` });
+    let summary = `Best total for ${wf.item}: ${top[0].name} at $${top[0].price.toFixed(2)}, ${top[0].miles} mi away.`;
+    if (pairs.length) summary += ` It shares ${pairs[0].shared_plans.join(", ")} with ${pairs[0].pharmacy}, which lists ${DRUG} at $${pairs[0].drug_price.toFixed(2)}.`;
+    steps.push({ action: "summarize", ok: true, detail: "summary written without AI (no key set, plain text)" });
+    steps.push({ action: "notify", ok: true, detail: "alert logged (example, nothing sent)" });
+    return { steps, fired, top, pairs, summary, wf };
+  }
+
+  function renderRecord(out) {
+    const rec = {
+      run_id: "example-0000", fired: out.fired,
+      steps: out.steps, top: out.top.map(({ d, ...r }) => r), pairs: out.pairs, summary: out.summary
+    };
+    recEl.hidden = false;
+    recEl.textContent = "// Example record, not a real run\n" + JSON.stringify(rec, null, 2);
+  }
+
+  document.getElementById("s-go").addEventListener("click", () => {
+    timers.forEach(clearTimeout); timers = [];
+    stepsEl.innerHTML = ""; recEl.hidden = true;
+    const out = simulate();
+    if (out.error) { stepsEl.innerHTML = `<li class="fail"><span class="act">input</span><span class="det">${out.error}</span></li>`; return; }
+    out.steps.forEach((s, i) => {
+      const li = document.createElement("li");
+      if (!s.ok) li.className = "fail";
+      const a = document.createElement("span"); a.className = "act"; a.textContent = s.action;
+      const d = document.createElement("span"); d.className = "det"; d.textContent = s.detail;
+      li.append(a, d);
+      stepsEl.appendChild(li);
+      const show = () => li.classList.add("shown");
+      if (reduce) show(); else timers.push(setTimeout(show, 350 * i + 60));
+    });
+    timers.push(setTimeout(() => renderRecord(out), reduce ? 0 : 350 * out.steps.length + 120));
+  });
+})();
+</script>

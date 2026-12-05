@@ -1,0 +1,16 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Fresh Claude session: continue handoff",
+      "type": "shell",
+      "command": "claude",
+      "args": [
+        "Read .claude/fresh-session-brief.md and continue the work it describes. Stop when its stop condition is met or you need my decision."
+      ],
+      "options": { "cwd": "${workspaceFolder}" },
+      "presentation": { "reveal": "always", "panel": "dedicated", "clear": false },
+      "problemMatcher": []
+    }
+  ]
+}

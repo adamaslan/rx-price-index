@@ -1,0 +1,418 @@
+<title>Rx Price Index: Changes</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+/* Layout: one thesis header, then the architecture diagram, the commit timeline, the
+   fallback rules and the tests. Single column; the diagram scrolls sideways on phones. */
+:root {
+  --bg: #f6f7fb; --panel: #ffffff; --fg: #14161f; --dim: #5b6172; --line: #d9dde8;
+  --accent: #1f6feb; --ok: #0f7a46; --warn: #9a5b00; --bad: #b42318; --new: #6d28d9;
+  --display: "Space Grotesk", "Inter", system-ui, sans-serif;
+  --body: "Inter", system-ui, -apple-system, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0b0d14; --panel: #141826; --fg: #e8ebf4; --dim: #9aa3b8; --line: #2a3148;
+    --accent: #5ec8ff; --ok: #4ade80; --warn: #fbbf24; --bad: #f87171; --new: #c4a1ff;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0b0d14; --panel: #141826; --fg: #e8ebf4; --dim: #9aa3b8; --line: #2a3148;
+  --accent: #5ec8ff; --ok: #4ade80; --warn: #fbbf24; --bad: #f87171; --new: #c4a1ff;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--bg); color: var(--fg);
+  font: 15px/1.6 var(--body);
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.wrap { max-width: 1040px; margin: 0 auto; padding-block: 40px 64px; display: grid; gap: 56px; }
+h1, h2, h3 { font-family: var(--display); line-height: 1.15; text-wrap: balance; margin: 0; }
+h1 { font-size: clamp(30px, 5vw, 46px); letter-spacing: -0.02em; }
+h2 { font-size: 24px; letter-spacing: -0.01em; }
+h3 { font-size: 17px; }
+p { margin: 0; max-width: 68ch; }
+.eyebrow { font: 500 12px/1 var(--mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--accent); }
+.lede { color: var(--dim); font-size: 17px; margin-top: 16px; }
+.muted { color: var(--dim); }
+.section-head { display: grid; gap: 8px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; margin-top: 28px; }
+.tile { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 18px; min-width: 0; }
+.tile b { display: block; font: 700 30px/1.1 var(--display); font-variant-numeric: tabular-nums; }
+.tile span { color: var(--dim); font-size: 13px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 22px; min-width: 0; }
+.tag { display: inline-block; font: 500 11px/1 var(--mono); padding: 5px 8px; border-radius: 6px; border: 1px solid var(--line); color: var(--dim); }
+.tag.new { color: var(--new); border-color: var(--new); }
+.tag.ok { color: var(--ok); border-color: var(--ok); }
+.tag.dash { color: var(--warn); border-color: var(--warn); border-style: dashed; }
+code, .mono { font-family: var(--mono); font-size: 13px; }
+
+/* Diagram */
+.toggle { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; padding: 4px; background: var(--panel); }
+.toggle button { font: 600 13px/1 var(--body); color: var(--dim); background: none; border: 0; padding: 9px 14px; border-radius: 999px; cursor: pointer; }
+.toggle button[aria-pressed="true"] { background: var(--accent); color: var(--bg); }
+.toggle button:focus-visible, .node:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.diagram-wrap { overflow-x: auto; min-width: 0; margin-top: 16px; }
+.diagram { min-width: 820px; }
+.diagram svg { width: 100%; height: auto; display: block; }
+.node rect { fill: var(--panel); stroke: var(--line); stroke-width: 1.5; }
+.node:hover rect, .node.sel rect { stroke: var(--accent); }
+.node .t { font: 700 15px var(--display); fill: var(--fg); }
+.node .s { font: 500 11px var(--mono); fill: var(--dim); }
+.node.is-new rect { stroke: var(--new); stroke-width: 2; }
+.node.is-new .t { fill: var(--new); }
+.node.branch rect { stroke-dasharray: 6 5; }
+.node { cursor: pointer; transition: opacity .35s; }
+.edge { fill: none; stroke: var(--dim); stroke-width: 1.6; }
+.edge.is-new { stroke: var(--new); }
+.edge.branch { stroke-dasharray: 5 5; }
+.elabel { font: 500 11px var(--mono); fill: var(--dim); }
+.elabel.is-new { fill: var(--new); }
+.is-new { transition: opacity .35s; }
+.diagram.before .is-new { opacity: .12; }
+.detail { min-height: 96px; }
+@media print { .diagram { min-width: 0; } .diagram-wrap { overflow: visible; } }
+@media (prefers-reduced-motion: reduce) { .node, .is-new { transition: none; } }
+
+/* Chart */
+.chart-box { position: relative; height: 240px; margin-top: 14px; }
+.chart-fallback { font: 13px/1.6 var(--mono); color: var(--dim); }
+
+/* Timeline */
+.timeline { display: grid; gap: 14px; margin-top: 22px; }
+.commit { display: grid; grid-template-columns: 110px 1fr; gap: 18px; }
+.commit .sha { font: 500 13px var(--mono); color: var(--accent); padding-top: 4px; }
+.commit .date { font: 12px var(--mono); color: var(--dim); }
+.commit ul { margin: 10px 0 0; padding-left: 18px; color: var(--fg); display: grid; gap: 4px; }
+.commit .stat { font: 500 12px var(--mono); color: var(--dim); margin-top: 8px; }
+.commit .stat .add { color: var(--ok); }
+.commit .stat .del { color: var(--bad); }
+@media (max-width: 640px) { .commit { grid-template-columns: 1fr; gap: 6px; } }
+
+/* Tables and grids */
+.grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.table-wrap { overflow-x: auto; }
+th, td { text-align: left; padding: 11px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font: 500 12px var(--mono); color: var(--dim); text-transform: uppercase; letter-spacing: .06em; }
+td.num { font-variant-numeric: tabular-nums; font-family: var(--mono); }
+.tests { display: grid; gap: 6px; font: 13px/1.5 var(--mono); }
+.tests div { padding: 8px 10px; background: var(--bg); border-radius: 8px; border: 1px solid var(--line); overflow-wrap: anywhere; }
+.caveat { border-left: 3px solid var(--warn); }
+.foot { color: var(--dim); font-size: 13px; border-top: 1px solid var(--line); padding-top: 22px; display: grid; gap: 8px; }
+a { color: var(--accent); }
+</style>
+
+<div class="wrap">
+
+<header class="section-head">
+  <span class="eyebrow">Rx Price Index · changes on feat/ai-intake-stub · read 2026-12-02</span>
+  <h1>Four commits made the sample price finder a demo that runs without a server, and added an AI step that cannot break a run.</h1>
+  <p class="lede">Before these commits the app was a FastAPI backend and a Next.js screen with no AI intake. Now it has a static GitHub Pages build that runs in the browser, a free-text intake step that falls back to a deterministic stub, and tests that pin the behavior. All places, prices and plans are invented sample data.</p>
+  <div class="tiles">
+    <div class="tile"><b>4</b><span>commits on the branch, all dated 2026-12-01</span></div>
+    <div class="tile"><b>+1,623</b><span>lines added, 9 removed, across 41 file touches</span></div>
+    <div class="tile"><b>18 / 18</b><span>backend tests pass (run locally on this branch)</span></div>
+    <div class="tile"><b>1</b><span>unmerged branch: a mock AI summary for the demo</span></div>
+  </div>
+</header>
+
+<section class="section-head">
+  <span class="eyebrow">Architecture</span>
+  <h2>What talks to what, before and after the intake step</h2>
+  <p class="muted">Switch between the state on <code>main</code> and the state on this branch. Click any box for what changed there.</p>
+  <div><div class="toggle" role="group" aria-label="Diagram state">
+    <button type="button" id="m-before" aria-pressed="false">Before intake (main)</button>
+    <button type="button" id="m-now" aria-pressed="true">Now (this branch)</button>
+  </div></div>
+  <div class="diagram-wrap">
+    <div class="diagram" id="diagram">
+      <svg viewBox="0 0 1000 430" role="img" aria-label="Architecture diagram of the Rx Price Index app">
+        <!-- edges -->
+        <path class="edge" d="M250 115 L400 115" />
+        <text class="elabel" x="325" y="106" text-anchor="middle">/api/runs, workflows</text>
+        <path class="edge" d="M600 115 L750 115" />
+        <text class="elabel" x="675" y="106" text-anchor="middle">fire run</text>
+        <path class="edge" d="M850 150 L850 210" />
+        <text class="elabel" x="862" y="185">AI summary</text>
+        <path class="edge is-new" d="M500 150 L500 210" />
+        <text class="elabel is-new" x="512" y="185">POST /intake</text>
+        <path class="edge is-new" d="M600 245 L750 245" />
+        <text class="elabel is-new" x="675" y="236" text-anchor="middle">parse request</text>
+        <path class="edge is-new" d="M500 280 L500 330" />
+        <text class="elabel is-new" x="512" y="312">no key or failure</text>
+        <path class="edge" d="M150 150 L150 210" />
+        <text class="elabel" x="162" y="185">DEMO build</text>
+        <path class="edge branch" d="M150 280 L150 330" />
+        <text class="elabel" x="162" y="312">unmerged</text>
+
+        <!-- nodes -->
+        <g class="node" data-id="ui" tabindex="0" role="button" aria-label="Browser UI, page.tsx">
+          <rect x="50" y="80" width="200" height="70" rx="10"/>
+          <text class="t" x="150" y="110" text-anchor="middle">Browser UI</text>
+          <text class="s" x="150" y="132" text-anchor="middle">frontend/app/page.tsx</text>
+        </g>
+        <g class="node" data-id="api" tabindex="0" role="button" aria-label="FastAPI, main.py">
+          <rect x="400" y="80" width="200" height="70" rx="10"/>
+          <text class="t" x="500" y="110" text-anchor="middle">FastAPI</text>
+          <text class="s" x="500" y="132" text-anchor="middle">backend/app/main.py</text>
+        </g>
+        <g class="node" data-id="eng" tabindex="0" role="button" aria-label="Engine, engine.py">
+          <rect x="750" y="80" width="200" height="70" rx="10"/>
+          <text class="t" x="850" y="110" text-anchor="middle">Engine</text>
+          <text class="s" x="850" y="132" text-anchor="middle">rank, pair, summary</text>
+        </g>
+        <g class="node is-new" data-id="intake" tabindex="0" role="button" aria-label="Intake, intake.py">
+          <rect x="400" y="210" width="200" height="70" rx="10"/>
+          <text class="t" x="500" y="240" text-anchor="middle">Intake (new)</text>
+          <text class="s" x="500" y="262" text-anchor="middle">backend/app/intake.py</text>
+        </g>
+        <g class="node" data-id="ai" tabindex="0" role="button" aria-label="AI providers">
+          <rect x="750" y="210" width="200" height="70" rx="10"/>
+          <text class="t" x="850" y="240" text-anchor="middle">AI providers</text>
+          <text class="s" x="850" y="262" text-anchor="middle">Gemini or Mistral</text>
+        </g>
+        <g class="node is-new" data-id="stub" tabindex="0" role="button" aria-label="Stub model, stub_model.py">
+          <rect x="400" y="330" width="200" height="70" rx="10"/>
+          <text class="t" x="500" y="360" text-anchor="middle">Stub model (new)</text>
+          <text class="s" x="500" y="382" text-anchor="middle">backend/app/stub_model.py</text>
+        </g>
+        <g class="node" data-id="demo" tabindex="0" role="button" aria-label="Static demo, demo.ts">
+          <rect x="50" y="210" width="200" height="70" rx="10"/>
+          <text class="t" x="150" y="240" text-anchor="middle">Static demo</text>
+          <text class="s" x="150" y="262" text-anchor="middle">frontend/app/demo.ts</text>
+        </g>
+        <g class="node branch" data-id="mock" tabindex="0" role="button" aria-label="Mock AI summary, unmerged">
+          <rect x="50" y="330" width="200" height="70" rx="10"/>
+          <text class="t" x="150" y="360" text-anchor="middle">Mock AI (unmerged)</text>
+          <text class="s" x="150" y="382" text-anchor="middle">feat/mock-ai-summary</text>
+        </g>
+      </svg>
+    </div>
+  </div>
+  <div class="card detail" id="detail" aria-live="polite">
+    <h3 id="d-title">Browser UI</h3>
+    <p class="muted" id="d-body" style="margin-top:8px">Sends the free-text request and the run command. On this branch it also posts text to the intake endpoint and shows whether the AI or the stub answered.</p>
+  </div>
+</section>
+
+<section class="section-head">
+  <span class="eyebrow">Commits</span>
+  <h2>The four commits, in the order they landed</h2>
+  <div class="timeline">
+
+    <div class="card commit">
+      <div><div class="sha">61bebfb</div><div class="date">2026-12-01</div></div>
+      <div>
+        <h3>FastAPI backend, Tailwind frontend, Codespace config</h3>
+        <ul>
+          <li>Backend routes: <code>/health</code>, <code>/ready</code>, <code>/debug</code>, runs history, workflow create and fire, places search.</li>
+          <li>Engine ranks places by price plus $0.40 per mile, then pairs each one with a pharmacy on a shared insurance plan.</li>
+          <li>AI summary through Gemini or Mistral, with retries (default 2 attempts). Any failure returns the plain summary.</li>
+          <li>Run history and a rolling event log, plus structured logging config.</li>
+          <li>Next.js and Tailwind v4 screen in the dark-neon style. Codespace forwards ports 3104 and 8104 as private.</li>
+          <li>Eleven API contract tests.</li>
+        </ul>
+        <div class="stat"><span class="add">+1,145</span> · 0 removed · 26 files</div>
+      </div>
+    </div>
+
+    <div class="card commit">
+      <div><div class="sha">2e76bd3</div><div class="date">2026-12-01</div></div>
+      <div>
+        <h3>Static GitHub Pages demo</h3>
+        <ul>
+          <li><code>demo.ts</code> is an in-browser copy of the engine that runs on sample data with no backend.</li>
+          <li>The page switches to the demo when built as a static export.</li>
+          <li>A Pages workflow builds the static demo and deploys it when <code>main</code> gets a push.</li>
+        </ul>
+        <div class="stat"><span class="add">+156</span> · <span class="del">-2</span> · 5 files</div>
+      </div>
+    </div>
+
+    <div class="card commit">
+      <div><div class="sha">cd87585</div><div class="date">2026-12-01</div></div>
+      <div>
+        <h3>Ignore static export output</h3>
+        <ul><li>Keeps the generated static export out of git.</li></ul>
+        <div class="stat"><span class="add">+1</span> · 0 removed · 1 file</div>
+      </div>
+    </div>
+
+    <div class="card commit" style="border-color: var(--new)">
+      <div><div class="sha">a69059f</div><div class="date">2026-12-01</div></div>
+      <div>
+        <h3>AI intake step and stub model for no-key runs</h3>
+        <ul>
+          <li>New <code>POST /api/workflows/intake</code> turns free text into workflow fields. Nothing is saved; the client posts the result to <code>/api/workflows</code>.</li>
+          <li>With an AI key, the model replies with JSON. The reply is checked against the Workflow model. A bad reply falls back to the stub.</li>
+          <li>Without a key, on a timeout (default 20 s), or on any error, the deterministic stub reads the text: item, kind, plan, max price, radius.</li>
+          <li>The response says which one answered, "ai" or "stub", with a note on why.</li>
+          <li>The plain run summary now comes from the stub when no key is set, and that is labelled.</li>
+          <li>The Pages demo gets the same intake logic in <code>demo.ts</code>.</li>
+          <li>Seven new tests cover the stub, the endpoint, the rejects, and the bad-reply fallback.</li>
+        </ul>
+        <div class="stat"><span class="add">+321</span> · <span class="del">-7</span> · 9 files</div>
+      </div>
+    </div>
+
+    <div class="card commit" style="border-style: dashed">
+      <div><div class="sha">54d4048</div><div class="date">2026-12-01 · unmerged</div></div>
+      <div>
+        <h3>Demo: mock AI summary with a timeout fallback <span class="tag dash">feat/mock-ai-summary</span></h3>
+        <ul>
+          <li>Adds a fake model call to the Pages demo, with 0.7 to 1.2 s of latency and no network.</li>
+          <li>Three modes: ok, timeout, and AI off. A timeout is simulated with a 60 s wait against a 3 s cap, so the plain summary shows.</li>
+          <li>Labels the output as a mock. It is not on <code>main</code>, so the live demo does not include it.</li>
+        </ul>
+        <div class="stat"><span class="add">+60</span> · <span class="del">-6</span> · 2 files</div>
+      </div>
+    </div>
+
+  </div>
+</section>
+
+<section class="section-head">
+  <span class="eyebrow">Size of the change</span>
+  <h2>Lines added and removed per commit</h2>
+  <p class="muted">Counted from <code>git show --stat</code>. Deletions are small. Nearly all the growth is new code.</p>
+  <div class="card">
+    <div class="chart-box"><canvas id="chart" role="img" aria-label="Bar chart of lines added and removed per commit"></canvas></div>
+    <p class="chart-fallback" id="chart-fallback">Added: 61bebfb 1,145 · 2e76bd3 156 · cd87585 1 · a69059f 321. Removed: 0 · 2 · 0 · 7.</p>
+  </div>
+</section>
+
+<section class="section-head">
+  <span class="eyebrow">Behavior</span>
+  <h2>Which answer you get, and why it never breaks the run</h2>
+  <div class="table-wrap card" style="padding:0">
+    <table>
+      <thead><tr><th>Situation</th><th>Intake (text to fields)</th><th>Run summary</th></tr></thead>
+      <tbody>
+        <tr><td>No AI key set</td><td>Stub reads the text. Source "stub".</td><td>Plain summary from the stub. Labelled.</td></tr>
+        <tr><td>AI key set, good reply</td><td>Parsed by AI, checked against the Workflow rules. Source "ai".</td><td>AI sentences, capped at 1,200 characters.</td></tr>
+        <tr><td>AI key set, timeout or error</td><td>Falls back to the stub, with the reason in the note.</td><td>Falls back to the plain summary.</td></tr>
+        <tr><td>AI reply is not valid JSON or breaks a rule</td><td>Falls back to the stub.</td><td>Not applicable.</td></tr>
+        <tr><td>Places file missing or unreadable</td><td>503, the request is refused.</td><td>Not reached.</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="section-head">
+  <span class="eyebrow">Verification</span>
+  <h2>What was checked, and what was not</h2>
+  <div class="grid-2">
+    <div class="card">
+      <h3>Backend tests, 18 passed</h3>
+      <p class="muted" style="margin:8px 0 12px">Run with <code>python3 -m pytest -q</code> in <code>backend/</code> on this branch, 2026-12-02.</p>
+      <div class="tests">
+        <div>test_ai_intake.py: stub reads item, kind, plan, price, radius</div>
+        <div>test_ai_intake.py: stub returns nothing it cannot read</div>
+        <div>test_ai_intake.py: intake endpoint uses stub without a key</div>
+        <div>test_ai_intake.py: intake rejects a value the Workflow refuses</div>
+        <div>test_ai_intake.py: intake rejects empty text</div>
+        <div>test_ai_intake.py: bad AI replies are validated and fall back</div>
+        <div>test_ai_intake.py: summary without a key comes from the stub</div>
+        <div>test_ops_health_api_contract.py: 11 contract tests</div>
+      </div>
+    </div>
+    <div class="card caveat">
+      <h3>Not checked</h3>
+      <ul class="muted" style="margin:10px 0 0; padding-left:18px; display:grid; gap:6px">
+        <li>Live Gemini or Mistral calls. No key was used.</li>
+        <li>The frontend build and lint. Not run in this pass.</li>
+        <li>The GitHub Pages deploy. It runs from <code>main</code>, which does not yet have the intake step.</li>
+        <li>Mobile layout of the new intake box.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<footer class="foot">
+  <p>Sources: <code>git log</code> and <code>git show --stat</code> on feat/ai-intake-stub, origin/main and origin/feat/mock-ai-summary; <code>backend/app/*.py</code>, <code>frontend/app/*</code>, <code>.github/workflows/pages.yml</code>, <code>compose.yaml</code>, <code>.devcontainer/devcontainer.json</code>.</p>
+  <p>Sample data: 15 invented rows in <code>backend/app/data/places.json</code>, four kinds, four items. No real prices, places or plans.</p>
+  <p>Nothing here is committed. The page is a local file in <code>docs/</code>.</p>
+</footer>
+
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script>
+(function () {
+  var NODES = {
+    ui:     { t: "Browser UI", b: "Sends the free-text request and the run command. On this branch it also posts text to the intake endpoint, and shows whether the AI or the stub answered." },
+    api:    { t: "FastAPI", b: "Serves runs, workflows, places and health. The intake route is new on this branch. The rest of the routes are from the first commit." },
+    eng:    { t: "Engine", b: "Ranks by price plus $0.40 per mile, pairs each place with a pharmacy on a shared plan, and writes the summary. The AI summary falls back to the plain text." },
+    intake: { t: "Intake (new)", b: "Turns free text into item, kind, plan, max price and radius. Tries the AI first when a key is set. Any failure, timeout or bad reply goes to the stub. Nothing is saved." },
+    ai:     { t: "AI providers", b: "Gemini or Mistral. Retries up to 2 attempts by default. Used for the intake reply and the run summary. Without a key, neither is called." },
+    stub:   { t: "Stub model (new)", b: "Deterministic. Reads the text with patterns, and writes the plain summary. Every output says it came from the stub." },
+    demo:   { t: "Static demo", b: "The GitHub Pages build. demo.ts runs the same rules in the browser with sample data and no backend. Intake logic was added here too." },
+    mock:   { t: "Mock AI (unmerged)", b: "On feat/mock-ai-summary only. Simulates a model call with latency, a timeout and an off mode. Not on main." }
+  };
+  var diagram = document.getElementById("diagram");
+  var btnBefore = document.getElementById("m-before");
+  var btnNow = document.getElementById("m-now");
+  var dTitle = document.getElementById("d-title");
+  var dBody = document.getElementById("d-body");
+
+  function setMode(now) {
+    diagram.classList.toggle("before", !now);
+    btnNow.setAttribute("aria-pressed", String(now));
+    btnBefore.setAttribute("aria-pressed", String(!now));
+    try { localStorage.setItem("rx-diagram-mode", now ? "now" : "before"); } catch (e) {}
+  }
+  function select(id, el) {
+    document.querySelectorAll(".node.sel").forEach(function (n) { n.classList.remove("sel"); });
+    if (el) el.classList.add("sel");
+    dTitle.textContent = NODES[id].t;
+    dBody.textContent = NODES[id].b;
+  }
+  btnBefore.addEventListener("click", function () { setMode(false); });
+  btnNow.addEventListener("click", function () { setMode(true); });
+  document.querySelectorAll(".node").forEach(function (n) {
+    var id = n.getAttribute("data-id");
+    n.addEventListener("click", function () { select(id, n); });
+    n.addEventListener("keydown", function (e) {
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); select(id, n); }
+    });
+  });
+  var saved = null;
+  try { saved = localStorage.getItem("rx-diagram-mode"); } catch (e) {}
+  setMode(saved !== "before");
+
+  if (window.Chart) {
+    var css = getComputedStyle(document.documentElement);
+    var dim = css.getPropertyValue("--dim").trim();
+    var fg = css.getPropertyValue("--fg").trim();
+    var ok = css.getPropertyValue("--ok").trim();
+    var bad = css.getPropertyValue("--bad").trim();
+    document.getElementById("chart-fallback").hidden = true;
+    new Chart(document.getElementById("chart"), {
+      type: "bar",
+      data: {
+        labels: ["61bebfb backend", "2e76bd3 static demo", "cd87585 ignore", "a69059f AI intake"],
+        datasets: [
+          { label: "Added", data: [1145, 156, 1, 321], backgroundColor: ok },
+          { label: "Removed", data: [0, 2, 0, 7], backgroundColor: bad }
+        ]
+      },
+      options: {
+        indexAxis: "y", responsive: true, maintainAspectRatio: false,
+        layout: { padding: { left: 6 } },
+        plugins: { legend: { labels: { color: fg } } },
+        scales: {
+          x: { ticks: { color: dim }, grid: { color: "rgba(127,127,127,.15)" } },
+          y: { ticks: { color: fg }, grid: { display: false } }
+        }
+      }
+    });
+  }
+})();
+</script>
