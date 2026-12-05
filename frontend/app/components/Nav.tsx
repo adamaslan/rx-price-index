@@ -13,9 +13,9 @@ const LINKS = [
 export default function Nav() {
   const path = (usePathname() || "/").replace(/\/$/, "") || "/";
   return (
-    <header className="sticky top-0 z-20 border-b border-line bg-bg/80 backdrop-blur">
+    <header className="sticky top-0 z-20 border-b-2 border-line bg-bg">
       <nav aria-label="Main" className="mx-auto flex max-w-4xl flex-wrap items-center gap-x-5 gap-y-2 px-6 py-3 text-sm">
-        <Link href="/" className="mr-2 font-black tracking-tight text-ink [text-shadow:var(--glow-blue)]">Care Price Index</Link>
+        <Link href="/" className="mr-2 font-black tracking-tight text-ink">Care Price Index</Link>
         {LINKS.map((l) => {
           const on = path === l.href;
           return (
@@ -23,7 +23,7 @@ export default function Nav() {
               key={l.href}
               href={l.href}
               aria-current={on ? "page" : undefined}
-              className={on ? "font-bold text-neon-blue" : "text-dim hover:text-ink"}
+              className={on ? "font-bold text-ink underline underline-offset-4 decoration-2" : "text-dim hover:text-ink"}
             >
               {l.label}
             </Link>
