@@ -1,22 +1,30 @@
 @import "tailwindcss";
 
-/* NWF dark neon tokens, copied from nuwrrrld-portal/app/globals.css */
+/* NWF pre-sign-in landing tokens, copied from nuwrrrld-portal/app/globals.css:
+   white / black / gray, square edges, no dark mode, no glow.
+   Border thickness communicates the importance of the enclosed data
+   (4px primary, 2px standard, 1px supporting); never decoration. */
 :root {
-  color-scheme: dark;
-  --bg: #06070d;
-  --surface: #0d1018;
-  --surface-2: #141926;
-  --text: #e8ecf4;
-  --text-dim: #9aa4bd;
-  --border: #212a3d;
-  --neon-blue: #2fd8ff;
-  --neon-red: #ff3b5c;
-  --neon-yellow: #f4b83f;
-  --glow-blue: 0 0 12px rgba(47, 216, 255, .55), 0 0 32px rgba(47, 216, 255, .25);
-  --glow-red: 0 0 12px rgba(255, 59, 92, .55), 0 0 32px rgba(255, 59, 92, .25);
+  color-scheme: light;
+  --bg: #ffffff;
+  --surface: #ffffff;
+  --surface-2: #f5f5f5;
+  --text: #111111;
+  --text-dim: #555555;
+  --border: #111111;
+
+  /* Legacy token names kept so existing class names compile. */
+  --neon-blue: #111111;
+  --neon-red: #111111;
+  --neon-yellow: #555555;
+  --glow-blue: none;
+  --glow-red: none;
+
+  --bw-primary: 4px;
+  --bw-standard: 2px;
+  --bw-supporting: 1px;
 }
 
-/* Exposes the tokens as Tailwind utilities: bg-surface, text-dim, border-line, text-neon-blue... */
 @theme inline {
   --color-bg: var(--bg);
   --color-surface: var(--surface);
@@ -40,24 +48,10 @@ body {
   background: var(--bg);
   font-family: Arial, Helvetica, sans-serif;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
-/* Ambient neon haze behind content, same as the portal */
-body::before, body::after {
-  content: "";
-  position: fixed;
-  z-index: -1;
-  width: 60vmax;
-  height: 60vmax;
-  border-radius: 50%;
-  filter: blur(120px);
-  pointer-events: none;
-  opacity: .18;
-}
-body::before { top: -20vmax; left: -15vmax; background: var(--neon-blue); }
-body::after { bottom: -20vmax; right: -15vmax; background: var(--neon-red); }
-
-:focus-visible { outline: 2px solid var(--neon-blue); outline-offset: 2px; }
+:focus-visible { outline: var(--bw-standard) solid var(--text); outline-offset: 2px; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .001ms !important; transition-duration: .001ms !important; }
