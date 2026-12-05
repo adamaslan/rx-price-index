@@ -14,7 +14,7 @@ export default function RealApp() {
 
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
-          src={`${base}/real-app/1-run-result.png`}
+          src={`${base}/real-app/3-run-result.png`}
           alt="The Care Price Index screen after one run against the real backend: trigger met, five steps ok, one ranked place, a paired pharmacy, a summary and the run history."
           className="mt-6 w-full border border-line"
         />
