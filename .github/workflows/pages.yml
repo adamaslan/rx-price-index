@@ -23,9 +23,7 @@ jobs:
         env:
           NEXT_PUBLIC_DEMO: "1"
           NEXT_PUBLIC_BASE_PATH: /${{ github.event.repository.name }}
-        run: |
-          npm install --no-audit --no-fund
-          npx next build
+        run: npm install --no-audit --no-fund && npx next build
       - uses: actions/upload-pages-artifact@v3
         with:
           path: frontend/out

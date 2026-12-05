@@ -1,107 +1,54 @@
-import uuid
+"""Care Price Index API. Workflows and runs live in memory and clear on restart."""
+
 import logging
 import os
-import time
+import uuid
 from collections import OrderedDict
+from datetime import datetime, timezone
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-
-from .ai_providers import generate_text, provider_status
-from .logging_config import configure_logging
 from pydantic import BaseModel, Field, ValidationError
 
-from .engine import PlacesUnavailable, load_places, run_workflow
-from .intake import parse_request
-from .models import RunResult, Workflow, clean
-from .runtime import APP_NAME, allowed_origins, debug_snapshot, finish_run, get_run, list_runs, now_iso, record_event, start_run, uptime_seconds
+from .engine import PlacesUnavailable, Workflow, load_places, log, parse_request, run_workflow
 
-
-configure_logging(APP_NAME)
-logger = logging.getLogger(APP_NAME)
+logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"))
 app = FastAPI(title="Care Price Index")
+app.add_middleware(CORSMiddleware, allow_origins=os.getenv("ALLOWED_ORIGINS", "*").split(","), allow_methods=["*"], allow_headers=["*"])
 WORKFLOWS: OrderedDict[str, Workflow] = OrderedDict()
-MAX_WORKFLOWS = int(os.getenv("MAX_WORKFLOWS", "1000"))
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=allowed_origins(),
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+RUNS: OrderedDict[str, dict] = OrderedDict()
+MAX_STORED = int(os.getenv("MAX_STORED", "1000"))
 
 
-@app.middleware("http")
-async def add_request_id(request: Request, call_next):
-    request_id = request.headers.get("x-request-id", str(uuid.uuid4()))
-    started = time.perf_counter()
-    try:
-        response = await call_next(request)
-    except Exception as exc:
-        duration_ms = round((time.perf_counter() - started) * 1000, 2)
-        record_event("request_failed", level="error", request_id=request_id, method=request.method, path=request.url.path, duration_ms=duration_ms, error=str(exc))
-        logger.exception("request_failed", extra={"app": APP_NAME, "event": "request_failed", "request_id": request_id, "method": request.method, "path": request.url.path, "duration_ms": duration_ms, "error": str(exc)})
-        raise
-    duration_ms = round((time.perf_counter() - started) * 1000, 2)
-    response.headers["x-request-id"] = request_id
-    logger.info("request_completed", extra={"app": APP_NAME, "event": "request_completed", "request_id": request_id, "method": request.method, "path": request.url.path, "status_code": response.status_code, "duration_ms": duration_ms})
-    return response
+def remember(store: OrderedDict, key: str, value) -> None:
+    store[key] = value
+    while len(store) > MAX_STORED:
+        store.popitem(last=False)  # oldest goes first
 
 
 @app.exception_handler(RequestValidationError)
-async def validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:
-    # Drop the echoed input: a NaN or Infinity in it cannot be serialized and would turn a 422 into a 500.
-    errors = [{"loc": list(e.get("loc", ())), "msg": e.get("msg", ""), "type": e.get("type", "")} for e in exc.errors()]
-    return JSONResponse(status_code=422, content={"detail": errors})
+async def validation_error(_, exc: RequestValidationError) -> JSONResponse:
+    # Drop the echoed input: a NaN in it cannot be serialized and would turn a 422 into a 500.
+    return JSONResponse(status_code=422, content={"detail": [{"loc": list(e["loc"]), "msg": e["msg"]} for e in exc.errors()]})
 
 
 @app.get("/health")
 async def health() -> dict:
-    return {"status": "ok", "app": "ops-health-autopilot"}
-
-
-@app.get("/ready")
-async def ready() -> dict:
-    return {
-        "status": "ready",
-        "app": "ops-health-autopilot",
-        "uptime_seconds": uptime_seconds(),
-        "providers": provider_status(),
-    }
+    return {"status": "ok", "ai_configured": bool(os.getenv("OPENROUTER_API_KEY"))}
 
 
 @app.get("/api/runs")
 async def runs() -> dict:
-    return {"runs": list_runs()}
+    return {"runs": list(reversed(RUNS.values()))[:25]}
 
 
-@app.get("/api/runs/{run_id}")
-async def run_detail(run_id: str) -> dict:
-    run = get_run(run_id)
-    if not run:
-        raise HTTPException(status_code=404, detail="Run not found")
-    return run
-
-
-@app.get("/debug")
-async def debug() -> dict:
-    return debug_snapshot()
-
-
-@app.post("/api/workflows", response_model=Workflow)
+@app.post("/api/workflows")
 async def create_workflow(wf: Workflow) -> Workflow:
     wf.id = uuid.uuid4().hex[:8]
-    WORKFLOWS[wf.id] = wf
-    while len(WORKFLOWS) > MAX_WORKFLOWS:
-        WORKFLOWS.popitem(last=False)  # in-memory store; the oldest workflow goes first
+    remember(WORKFLOWS, wf.id, wf)
     return wf
-
-
-@app.get("/api/workflows")
-async def workflows() -> dict:
-    return {"workflows": list(WORKFLOWS.values())}
 
 
 class IntakeRequest(BaseModel):
@@ -109,48 +56,31 @@ class IntakeRequest(BaseModel):
 
 
 @app.post("/api/workflows/intake")
-async def intake_workflow(req: IntakeRequest) -> dict:
-    """Free text in, workflow fields out. Nothing is saved; the client posts the result to /api/workflows."""
+async def intake(req: IntakeRequest) -> dict:
+    """Free text in, workflow fields out. Nothing is saved; the client posts them to /api/workflows."""
     try:
-        places = load_places()
-    except PlacesUnavailable as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
-    result = await parse_request(req.text, places)
-    try:
+        result = await parse_request(req.text, load_places())
         wf = Workflow(**result["fields"])
+    except PlacesUnavailable as exc:
+        raise HTTPException(503, str(exc)) from exc
     except ValidationError as exc:
-        raise HTTPException(status_code=422, detail=f"could not build a valid workflow: {exc.errors()[0]['msg']}") from exc
+        raise HTTPException(422, f"could not build a valid workflow: {exc.errors()[0]['msg']}") from exc
     return {"workflow": wf.model_dump(exclude={"id"}), "source": result["source"], "note": result["note"]}
 
 
-@app.post("/api/workflows/{wf_id}/fire", response_model=RunResult)
-async def fire(wf_id: str) -> RunResult:
-    wf = WORKFLOWS.get(wf_id)
-    if not wf:
-        raise HTTPException(status_code=404, detail="Workflow not found")
-    run = start_run("price_workflow", wf.model_dump())
+@app.post("/api/workflows/{wf_id}/fire")
+async def fire(wf_id: str) -> dict:
+    if wf_id not in WORKFLOWS:
+        raise HTTPException(404, "Workflow not found")
     try:
-        fired, steps, top, pairs, summary = await run_workflow(wf)
-    except Exception as exc:  # never leave a run stuck in "running"
-        logger.exception("workflow_crashed", extra={"app": APP_NAME, "event": "workflow_crashed", "run_id": run["id"]})
-        fired, steps, top, pairs, summary = False, [{"action": "run", "ok": False, "detail": f"internal error: {exc.__class__.__name__}"}], [], [], ""
-    error = next((s["detail"] for s in steps if not s["ok"]), "")
-    status = "failed" if error else "completed" if fired else "skipped"
-    finish_run(run["id"], status, summary or steps[-1]["detail"], error)
-    return RunResult(run_id=run["id"], fired=fired, steps=steps, top=top, pairs=pairs, summary=summary)
+        result = await run_workflow(WORKFLOWS[wf_id])
+    except Exception as exc:  # bad price data or a bug: record a failed run, never a stuck one
+        log.exception("workflow %s failed", wf_id)
+        detail = str(exc) if isinstance(exc, PlacesUnavailable) else f"internal error: {exc.__class__.__name__}"
+        result = {"fired": False, "steps": [{"action": "trigger", "ok": False, "detail": detail}], "top": [], "pairs": [], "summary": ""}
+    status = "failed" if not all(s["ok"] for s in result["steps"]) else "completed" if result["fired"] else "skipped"
+    run_id = uuid.uuid4().hex
+    summary = result["summary"] or result["steps"][-1]["detail"]
+    remember(RUNS, run_id, {"id": run_id, "status": status, "summary": summary, "created_at": datetime.now(timezone.utc).isoformat()})
+    return {"run_id": run_id, **result}
 
-
-@app.get("/api/places")
-async def places(item: str = "", kind: str = "", insurance: str = "") -> dict:
-    try:
-        all_places = load_places()
-    except PlacesUnavailable as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
-    kind = clean(kind).replace(" ", "_")
-    found = [
-        p for p in all_places
-        if (not item or clean(p.item) == clean(item))
-        and (not kind or p.kind == kind)
-        and (not insurance or clean(insurance) in (clean(a) for a in p.accepts))
-    ]
-    return {"places": sorted(found, key=lambda p: (p.kind, p.price, p.name))}
