@@ -142,7 +142,7 @@ export default function LitePage() {
         </p>
       </header>
 
-      <section className="space-y-4 rounded-lg border border-line bg-surface p-5">
+      <section className="space-y-4 border border-line bg-surface p-5">
         <div className="flex flex-wrap items-center gap-2">
           {(["fake", "real"] as const).map((m) => (
             <button
@@ -150,7 +150,7 @@ export default function LitePage() {
               type="button"
               aria-pressed={mode === m}
               onClick={() => setMode(m)}
-              className={`rounded-md border px-3 py-1.5 text-sm ${mode === m ? "border-neon-blue text-neon-blue" : "border-line text-dim"}`}
+              className={`border px-3 py-1.5 text-sm ${mode === m ? "border-neon-blue text-neon-blue" : "border-line text-dim"}`}
             >
               {m === "fake" ? "Fake (in this page)" : "Real (localhost:8105)"}
             </button>
@@ -162,14 +162,14 @@ export default function LitePage() {
             value={question}
             onChange={(e) => setQuestion(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && ask()}
-            className="min-w-0 flex-1 rounded-md border border-line bg-bg px-3 py-2 text-ink"
+            className="min-w-0 flex-1 border border-line bg-bg px-3 py-2 text-ink"
             aria-label="Your question"
           />
           <button
             type="button"
             onClick={ask}
             disabled={busy}
-            className="rounded-md bg-neon-blue px-4 py-2 font-semibold text-bg disabled:opacity-50"
+            className="border-2 border-line bg-ink px-4 py-2 font-semibold text-bg hover:bg-bg hover:text-ink disabled:opacity-50"
           >
             {busy ? "Working…" : "Ask"}
           </button>
@@ -181,7 +181,7 @@ export default function LitePage() {
               key={q}
               type="button"
               onClick={() => setQuestion(q)}
-              className="rounded-full border border-line px-3 py-1 text-xs text-dim"
+              className="border border-line px-3 py-1 text-xs text-dim"
             >
               {q}
             </button>
@@ -193,7 +193,7 @@ export default function LitePage() {
           <select
             value={plan}
             onChange={(e) => setPlan(e.target.value)}
-            className="ml-2 rounded-md border border-line bg-bg px-2 py-1 text-ink"
+            className="ml-2 border border-line bg-bg px-2 py-1 text-ink"
           >
             <option value="">Any plan</option>
             {PLANS.map((p) => (
