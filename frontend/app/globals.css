@@ -1,64 +1,18 @@
 @import "tailwindcss";
 
-/* NWF dark neon tokens, copied from nuwrrrld-portal/app/globals.css */
-:root {
-  color-scheme: dark;
-  --bg: #06070d;
-  --surface: #0d1018;
-  --surface-2: #141926;
-  --text: #e8ecf4;
-  --text-dim: #9aa4bd;
-  --border: #212a3d;
-  --neon-blue: #2fd8ff;
-  --neon-red: #ff3b5c;
-  --neon-yellow: #f4b83f;
-  --glow-blue: 0 0 12px rgba(47, 216, 255, .55), 0 0 32px rgba(47, 216, 255, .25);
-  --glow-red: 0 0 12px rgba(255, 59, 92, .55), 0 0 32px rgba(255, 59, 92, .25);
+/* Dark neon tokens (from nuwrrrld-portal), exposed as Tailwind utilities: bg-surface, text-dim, border-line... */
+@theme {
+  --color-bg: #06070d;
+  --color-surface: #0d1018;
+  --color-surface-2: #141926;
+  --color-ink: #e8ecf4;
+  --color-dim: #9aa4bd;
+  --color-line: #212a3d;
+  --color-neon-blue: #2fd8ff;
+  --color-neon-red: #ff3b5c;
+  --color-neon-yellow: #f4b83f;
+  --shadow-glow-blue: 0 0 12px rgba(47, 216, 255, .55), 0 0 32px rgba(47, 216, 255, .25);
 }
 
-/* Exposes the tokens as Tailwind utilities: bg-surface, text-dim, border-line, text-neon-blue... */
-@theme inline {
-  --color-bg: var(--bg);
-  --color-surface: var(--surface);
-  --color-surface-2: var(--surface-2);
-  --color-ink: var(--text);
-  --color-dim: var(--text-dim);
-  --color-line: var(--border);
-  --color-neon-blue: var(--neon-blue);
-  --color-neon-red: var(--neon-red);
-  --color-neon-yellow: var(--neon-yellow);
-  --shadow-glow-blue: var(--glow-blue);
-  --shadow-glow-red: var(--glow-red);
-}
-
-html, body { max-width: 100vw; overflow-x: hidden; }
-body {
-  position: relative;
-  isolation: isolate;
-  min-height: 100vh;
-  color: var(--text);
-  background: var(--bg);
-  font-family: Arial, Helvetica, sans-serif;
-  -webkit-font-smoothing: antialiased;
-}
-
-/* Ambient neon haze behind content, same as the portal */
-body::before, body::after {
-  content: "";
-  position: fixed;
-  z-index: -1;
-  width: 60vmax;
-  height: 60vmax;
-  border-radius: 50%;
-  filter: blur(120px);
-  pointer-events: none;
-  opacity: .18;
-}
-body::before { top: -20vmax; left: -15vmax; background: var(--neon-blue); }
-body::after { bottom: -20vmax; right: -15vmax; background: var(--neon-red); }
-
-:focus-visible { outline: 2px solid var(--neon-blue); outline-offset: 2px; }
-
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: .001ms !important; transition-duration: .001ms !important; }
-}
+body { color: var(--color-ink); background: var(--color-bg); font-family: Arial, Helvetica, sans-serif; }
+:focus-visible { outline: 2px solid var(--color-neon-blue); outline-offset: 2px; }
