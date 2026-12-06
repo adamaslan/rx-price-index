@@ -7,7 +7,7 @@ import rows from "../places.json";
 
 type Place = { name: string; kind: string; lat: number; lon: number; item: string; price: number; accepts: string[] };
 type Ranked = Place & { miles: number; total: number };
-type Job = { status: "running" | "done" | "failed"; steps: string[]; results: Ranked[]; summary: string; error: string };
+type Job = { status: "running" | "done" | "failed"; steps: string[]; results: Ranked[]; summary: string; error: string; model_used?: string | null };
 
 const PLACES = rows as Place[];
 const ITEMS = [...new Set(PLACES.map((p) => p.item))].sort();
@@ -100,12 +100,16 @@ async function realJob(question: string, update: (job: Job) => void) {
   });
   const started = await start.json();
   if (!start.ok) throw new Error(started.detail ?? "The server refused the question.");
-  for (;;) {
-    const job = (await (await fetch(`${REAL}/api/jobs/${started.id}`)).json()) as Job;
+  for (let poll = 0; poll < 120; poll += 1) {
+    const response = await fetch(`${REAL}/api/jobs/${started.id}`);
+    const body = await response.json().catch(() => null);
+    if (!response.ok) throw new Error(body?.detail ?? `Job lookup failed (${response.status}).`);
+    const job = body as Job;
     update(job);
     if (job.status !== "running") return;
     await wait(500);
   }
+  throw new Error("The job did not finish within one minute.");
 }
 
 export default function LitePage() {
@@ -131,6 +135,13 @@ export default function LitePage() {
 
   // The plan filter is a browser-only view: the server ignores it.
   const shown = job?.results.filter((p) => !plan || p.accepts.includes(plan)).slice(0, 3) ?? [];
+  const summary = job?.error
+    ? job.error
+    : plan && shown.length === 0
+      ? `No places in these results accept ${plan}.`
+      : plan && shown[0]
+        ? `${shown[0].name} is the best listed match for ${plan}: $${shown[0].price.toFixed(2)}, ${shown[0].miles} miles away.`
+        : job?.summary;
 
   return (
     <main className="mx-auto max-w-3xl space-y-6 p-6">
@@ -215,8 +226,11 @@ export default function LitePage() {
               ))}
               {job.status === "running" && <li className="text-dim">… working</li>}
             </ol>
-            {(job.error || job.summary) && (
-              <p className="border-l-2 border-neon-blue pl-3 text-ink">{job.error || job.summary}</p>
+            {summary && (
+              <p className="border-l-2 border-neon-blue pl-3 text-ink">{summary}</p>
+            )}
+            {job.status === "done" && (
+              <p className="text-xs text-dim">Model: {job.model_used ?? "plain-rules fallback"}</p>
             )}
             {shown.length > 0 && (
               <table className="w-full text-sm">

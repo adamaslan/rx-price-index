@@ -8,8 +8,7 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
-os.environ.pop("GEMINI_API_KEY", None)
-os.environ.pop("MISTRAL_API_KEY", None)
+os.environ.pop("OPENROUTER_API_KEY", None)
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 for module_name in list(sys.modules):
     if module_name == "app" or module_name.startswith("app."):
@@ -104,7 +103,7 @@ def test_inputs_are_normalized() -> None:
 
 
 def test_ai_failure_falls_back_to_the_plain_summary(monkeypatch) -> None:
-    monkeypatch.setenv("GEMINI_API_KEY", "test")
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test")
     monkeypatch.setenv("AI_SUMMARY_TIMEOUT_SECONDS", "0.2")
 
     async def hang(*args, **kwargs):

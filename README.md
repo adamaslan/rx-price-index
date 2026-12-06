@@ -12,4 +12,4 @@ Code, then Codespaces, then Create codespace. Both servers start on their own. P
 ```bash
 bash scripts/codespace-start.sh
 ```
-Open http://localhost:3104. AI summaries need `GEMINI_API_KEY` or `MISTRAL_API_KEY` in `backend/.env`; without one, the plain-text summary is used.
+Open http://localhost:3104. AI summaries use OpenRouter only. Set `OPENROUTER_API_KEY` in `backend/.env`; the configured model must end in `:free`. Without a key, the plain-text summary is used.
