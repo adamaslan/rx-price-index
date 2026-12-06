@@ -28,7 +28,7 @@ HOME = (40.7128, -74.0060)  # where "you" are (sample location)
 MILE_COST = 0.40            # each mile of travel counts as 40 cents
 STEP_PAUSE = float(os.getenv("STEP_PAUSE", "0.6"))  # slows the demo so you can watch the steps
 AI_URL = "https://openrouter.ai/api/v1/chat/completions"
-AI_MODEL = os.getenv("OPENROUTER_MODEL", "google/gemini-2.0-flash-001")
+AI_MODEL = os.getenv("OPENROUTER_MODEL", "nvidia/nemotron-3.5-lightning:free")
 
 PLACES = json.loads(Path(__file__).with_name("places.json").read_text())
 ITEMS = sorted({place["item"] for place in PLACES})
@@ -94,6 +94,9 @@ async def ask_ai(prompt):
     key = os.getenv("OPENROUTER_API_KEY")
     if not key:
         return None
+    if not AI_MODEL.endswith(":free"):
+        print("AI call skipped: OPENROUTER_MODEL must end in ':free'")
+        return None
     try:
         async with httpx.AsyncClient(timeout=20) as client:
             reply = await client.post(
@@ -103,8 +106,8 @@ async def ask_ai(prompt):
             )
             reply.raise_for_status()
             return reply.json()["choices"][0]["message"]["content"].strip() or None
-    except Exception as error:
-        print("AI call failed, using the fallback instead:", error)
+    except Exception:
+        print("Free OpenRouter model request failed; using the plain-rules fallback.")
         return None
 
 
@@ -120,6 +123,8 @@ async def run_job(job):
         # Step 1: understand the question.
         prompt = f"Which one of these does the request ask about: {ITEMS}? Reply with the exact name only.\nRequest: {job['question']}"
         answer = await ask_ai(prompt)
+        if answer:
+            job["model_used"] = AI_MODEL
         item = answer if answer in ITEMS else guess_item(job["question"])
         used = "AI" if answer in ITEMS else "keyword rules"
         if item is None:
@@ -143,6 +148,8 @@ async def run_job(job):
         else:
             facts = [f"{r['name']}: ${r['price']:.2f}, {r['miles']} miles" for r in top]
             ai_text = await ask_ai(f"In two plain sentences, tell a shopper which is the best deal for {item}. Facts: {facts}. No medical advice.")
+            if ai_text:
+                job["model_used"] = AI_MODEL
             best = top[0]
             job["summary"] = ai_text or f"{best['name']} is the best deal: ${best['price']:.2f} and {best['miles']} miles away."
             used = "AI" if ai_text else "a template"
@@ -172,7 +179,7 @@ async def ask(body: Question):
     if not question:
         raise HTTPException(400, "Type a question first.")
     job = {"id": uuid.uuid4().hex[:8], "question": question[:300], "status": "running",
-           "steps": [], "item": None, "results": [], "summary": "", "error": "",
+           "steps": [], "item": None, "results": [], "summary": "", "error": "", "model_used": None,
            "ai": bool(os.getenv("OPENROUTER_API_KEY"))}
     JOBS[job["id"]] = job
     asyncio.create_task(run_job(job))  # start the job, answer right away
